@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import SECRET_KEY, ALGORITHM
+from app.models.membership import Membership
 from app.models.user import User
 
 
@@ -37,3 +38,25 @@ def get_current_user(
         raise credentials_exception
 
     return user
+
+
+def get_current_workspace_user(
+    workspace_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> tuple[User, Membership]:
+    """Ensure the authenticated user has an active membership in *workspace_id*."""
+    membership = (
+        db.query(Membership)
+        .filter(
+            Membership.user_id == current_user.id,
+            Membership.workspace_id == workspace_id,
+        )
+        .first()
+    )
+    if membership is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User is not a member of this workspace",
+        )
+    return current_user, membership

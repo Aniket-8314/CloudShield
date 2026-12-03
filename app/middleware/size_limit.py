@@ -1,6 +1,6 @@
-import os
-from fastapi import Request, HTTPException
+from fastapi import HTTPException, Request
 from starlette.middleware.base import BaseHTTPMiddleware
+
 from app.core.config import settings
 
 
@@ -9,8 +9,8 @@ class SizeLimitMiddleware(BaseHTTPMiddleware):
 
     The middleware reads the incoming request body in chunks, aborting with
     ``HTTPException(status_code=413)`` as soon as the configured limit is
-    exceeded.  The entire payload (up to the limit) is re-attached to the
-    request so downstream handlers can still read ``await request.body()`` or
+    exceeded.  The payload (up to the limit) is cached on the request so
+    downstream handlers can still read ``await request.body()`` or
     ``request.stream()``.
     """
 
@@ -21,16 +21,17 @@ class SizeLimitMiddleware(BaseHTTPMiddleware):
         async for chunk in request.stream():
             total += len(chunk)
             if total > max_bytes:
-                # Abort early – client will receive 413 Payload Too Large
-                raise HTTPException(status_code=413, detail="Request payload too large")
+                raise HTTPException(
+                    status_code=413, detail="Request payload too large"
+                )
             chunks.append(chunk)
-        # Re‑assemble the body for downstream consumption
+
         body = b"".join(chunks)
 
         async def receive():
             return {"type": "http.request", "body": body, "more_body": False}
 
-        # Starlette stores the receive callable on the request instance
         request._receive = receive  # type: ignore[attr-defined]
-        response = await call_next(request)
-        return response
+        request._body = body  # type: ignore[attr-defined]
+        request._stream_consumed = False  # type: ignore[attr-defined]
+        return await call_next(request)
