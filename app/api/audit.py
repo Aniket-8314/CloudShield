@@ -27,6 +27,9 @@ def get_logs(current_user: User = Depends(get_current_user), db=Depends(get_db))
     return [
         {
             "user_id": log.user_id,
+            "workspace_id": log.workspace_id,
+            "request_id": log.request_id,
+            "upstream_id": log.upstream_id,
             "resource": log.resource,
             "action": log.action,
             "decision": log.decision,
