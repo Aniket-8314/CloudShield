@@ -13,6 +13,7 @@ from app.services.proxy import _sanitize_headers, SAFE_HEADERS, HOP_BY_HOP, CRED
 def sample_headers():
     return {
         "Accept": "application/json",
+        "Content-Type": "application/json",
         "User-Agent": "test-client",
         "X-Custom-Header": "allowed",
         "Connection": "keep-alive",
@@ -23,16 +24,19 @@ def sample_headers():
         "Unexpected": "value",
     }
 
+
 def test_sanitize_keeps_safe_headers(sample_headers):
     hdrs = Headers(sample_headers)
     out = _sanitize_headers(hdrs)
+    out_lower = {k.lower(): v for k, v in out.items()}
     # Only safe whitelisted headers should survive
     for name in SAFE_HEADERS:
-        assert name in out or name.title() in out
+        assert name in out_lower
     # Ensure values are preserved
-    assert out.get("Accept") == sample_headers["Accept"]
-    assert out.get("User-Agent") == sample_headers["User-Agent"]
-    assert out.get("X-Custom-Header") == sample_headers["X-Custom-Header"]
+    assert out_lower.get("accept") == sample_headers["Accept"]
+    assert out_lower.get("content-type") == sample_headers["Content-Type"]
+    assert out_lower.get("user-agent") == sample_headers["User-Agent"]
+    assert out_lower.get("x-custom-header") == sample_headers["X-Custom-Header"]
 
 def test_sanitize_strips_hop_by_hop_and_credentials(sample_headers):
     hdrs = Headers(sample_headers)

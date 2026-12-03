@@ -9,7 +9,7 @@ from app.main import app
 
 # Add a temporary endpoint that raises an exception to trigger the error handler
 @app.get("/test-error")
-async def test_error_endpoint():
+async def trigger_error_endpoint():
     raise RuntimeError("unexpected failure")
 
 client = TestClient(app)
