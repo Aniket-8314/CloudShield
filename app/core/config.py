@@ -1,21 +1,47 @@
-import os
 from pydantic_settings import BaseSettings
 from pydantic import ConfigDict, Field, PositiveInt
 
+FORBIDDEN_NETWORKS = [
+    "10.0.0.0/8",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "127.0.0.0/8",
+    "169.254.0.0/16",
+    "::1/128",
+    "fc00::/7",
+    "fe80::/10",
+]
+
+
 class Settings(BaseSettings):
-    model_config = ConfigDict(extra='allow')
+    model_config = ConfigDict(
+        extra="allow",
+        env_file=".env",
+        env_file_encoding="utf-8",
+    )
+
     # Proxy limits
-    PROXY_CONNECT_TIMEOUT_SECONDS: PositiveInt = Field(5, description="HTTPX connect timeout")
-    PROXY_READ_TIMEOUT_SECONDS: PositiveInt = Field(15, description="HTTPX read timeout")
-    MAX_REQUEST_BODY_BYTES: PositiveInt = Field(2 * 1024 * 1024, description="Maximum request body size (2 MiB)")
-    MAX_RESPONSE_BODY_BYTES: PositiveInt = Field(5 * 1024 * 1024, description="Maximum response body size (5 MiB)")
+    PROXY_CONNECT_TIMEOUT_SECONDS: PositiveInt = Field(
+        5, description="HTTPX connect timeout"
+    )
+    PROXY_READ_TIMEOUT_SECONDS: PositiveInt = Field(
+        15, description="HTTPX read timeout"
+    )
+    MAX_REQUEST_BODY_BYTES: PositiveInt = Field(
+        2 * 1024 * 1024, description="Maximum request body size (2 MiB)"
+    )
+    MAX_RESPONSE_BODY_BYTES: PositiveInt = Field(
+        5 * 1024 * 1024, description="Maximum response body size (5 MiB)"
+    )
 
     # Development flag for allowing local upstreams (handled later)
-    DEV_ALLOW_LOCAL_UPSTREAM: bool = Field(False, description="Allow http://localhost upstreams in dev only")
+    DEV_ALLOW_LOCAL_UPSTREAM: bool = Field(
+        False, description="Allow http://localhost upstreams in dev only"
+    )
+    FORBIDDEN_NETWORKS: list[str] = Field(
+        default_factory=lambda: list(FORBIDDEN_NETWORKS),
+        description="CIDR ranges blocked for upstream SSRF protection",
+    )
 
-    class Config:
-        env_file = ".env"
-        env_file_encoding = "utf-8"
 
-# Export a singleton for easy import
 settings = Settings()

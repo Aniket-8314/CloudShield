@@ -1,6 +1,6 @@
 import os
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker, declarative_base
 
 
@@ -17,6 +17,36 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
 Base = declarative_base()
+
+
+def ensure_schema(bind_engine=engine):
+    """Add any new nullable/defaulted columns missing from pre-existing tables."""
+    inspector = inspect(bind_engine)
+    existing_tables = set(inspector.get_table_names())
+    migrations = {
+        "users": [("workspace_id", "INTEGER")],
+        "policies": [
+            ("workspace_id", "INTEGER"),
+            ("priority", "INTEGER NOT NULL DEFAULT 0"),
+        ],
+        "audit_logs": [
+            ("workspace_id", "INTEGER"),
+            ("request_id", "VARCHAR"),
+            ("upstream_id", "INTEGER"),
+        ],
+    }
+    with bind_engine.begin() as conn:
+        for table_name, columns in migrations.items():
+            if table_name not in existing_tables:
+                continue
+            existing_cols = {col["name"] for col in inspector.get_columns(table_name)}
+            for col_name, col_type in columns:
+                if col_name not in existing_cols:
+                    conn.execute(
+                        text(
+                            f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_type}"
+                        )
+                    )
 
 
 def get_db():
