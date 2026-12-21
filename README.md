@@ -1,5 +1,8 @@
 # CloudShield
 
+[![CI](https://github.com/Aniket-8314/CloudShield/actions/workflows/ci.yml/badge.svg)](https://github.com/Aniket-8314/CloudShield/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 CloudShield is a Zero-Trust-inspired secure access gateway built with
 FastAPI, PostgreSQL, Redis, Docker and JWT authentication.
 
@@ -150,3 +153,28 @@ The decision is recorded in PostgreSQL.
 ```bash
 git clone https://github.com/Aniket-8314/CloudShield
 cd cloudshield
+```
+
+### 2. Run with Docker Compose
+
+```bash
+docker compose up -d --build
+```
+
+### 3. Run the Test Suite
+
+```bash
+pip install -r requirements.txt
+pytest -v
+```
+
+*(16 automated tests covering authentication, workspace isolation, policy evaluation, header sanitization, request IDs, and gateway routing.)*
+
+---
+
+## Key Design Decisions
+
+- **Fail-closed rate limiting:** Redis outages raise HTTP `503` instead of silently allowing unthrottled traffic, and keys are namespaced per workspace (`rate_limit:{workspace_id}:user:{user_id}`).
+- **Multi-tenant policy engine:** Policies are scoped by `workspace_id`, `role`, `resource`, and `action`, evaluated in descending priority order.
+- **Header sanitization on proxy:** Hop-by-hop headers (`connection`, `upgrade`, etc.) and credential headers (`authorization`, `cookie`, `x-forwarded-for`, `x-real-ip`) are stripped before forwarding to upstream services; only an explicit allowlist is forwarded.
+- **Request tracing & payload guards:** Middleware attaches request IDs, sets security response headers, and enforces request size limits.
