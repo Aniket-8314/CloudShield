@@ -33,6 +33,15 @@ class Workspace(Base):
     cache_ttl_seconds = Column(Integer, nullable=False, default=30)
     alert_webhook_url = Column(String, nullable=True)
     alert_threshold = Column(Integer, nullable=False, default=10)
+    maintenance_mode = Column(Boolean, nullable=False, default=False)
+    auto_ban_enabled = Column(Boolean, nullable=False, default=False)
+    auto_ban_threshold = Column(Integer, nullable=False, default=15)
+    auto_ban_minutes = Column(Integer, nullable=False, default=15)
+    keep_alive_enabled = Column(Boolean, nullable=False, default=False)
+    keep_alive_path = Column(String, nullable=False, default="/health")
+    backup_upstream_url = Column(String, nullable=True)
+    last_security_score = Column(Integer, nullable=True)
+    last_security_grade = Column(String, nullable=True)
     created_at = Column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

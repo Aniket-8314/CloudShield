@@ -260,11 +260,15 @@ async def run_workspace_security_check(db: Session, workspace: Workspace) -> dic
         )
 
     score = sum(c["points"] for c in checks)
+    grade = _grade(score)
+    workspace.last_security_score = score
+    workspace.last_security_grade = grade
+    db.commit()
     return {
         "workspace_id": workspace.id,
         "slug": workspace.slug,
         "score": score,
         "max_score": 100,
-        "grade": _grade(score),
+        "grade": grade,
         "checks": checks,
     }

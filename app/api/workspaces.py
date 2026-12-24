@@ -1,8 +1,11 @@
+import csv
+import io
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_user, require_workspace_admin
@@ -31,6 +34,8 @@ from app.schemas.workspace import (
 )
 from app.services.alerts import send_webhook_alert, validate_webhook_url
 from app.services.circuit_breaker import get_circuit_status, reset_circuit
+from app.services.ip_ban import list_banned_ips, unban_ip
+from app.services.keep_alive import warm_up_workspace
 from app.services.response_cache import purge_workspace_cache
 from app.services.security_check import run_workspace_security_check
 from app.services.signing import generate_api_key
@@ -64,6 +69,15 @@ def _workspace_to_read(ws: Workspace) -> WorkspaceRead:
         cache_ttl_seconds=ws.cache_ttl_seconds or 30,
         alert_webhook_url=ws.alert_webhook_url,
         alert_threshold=ws.alert_threshold or 10,
+        maintenance_mode=bool(ws.maintenance_mode),
+        auto_ban_enabled=bool(ws.auto_ban_enabled),
+        auto_ban_threshold=ws.auto_ban_threshold or 15,
+        auto_ban_minutes=ws.auto_ban_minutes or 15,
+        keep_alive_enabled=bool(ws.keep_alive_enabled),
+        keep_alive_path=ws.keep_alive_path or "/health",
+        backup_upstream_url=ws.backup_upstream_url,
+        last_security_score=ws.last_security_score,
+        last_security_grade=ws.last_security_grade,
         gateway_path=f"/g/{ws.slug or ws.id}",
         created_at=ws.created_at,
     )
@@ -86,6 +100,10 @@ def create_workspace(
     if webhook:
         validate_webhook_url(webhook)
 
+    backup_url = (payload.backup_upstream_url or "").strip().rstrip("/") or None
+    if backup_url:
+        validate_upstream_url(backup_url)
+
     slug = payload.slug or _slugify(payload.name)
     if db.query(Workspace).filter(Workspace.slug == slug).first():
         slug = f"{slug}-{secrets.token_hex(2)}"
@@ -101,6 +119,13 @@ def create_workspace(
         cache_ttl_seconds=payload.cache_ttl_seconds,
         alert_webhook_url=webhook,
         alert_threshold=payload.alert_threshold,
+        maintenance_mode=payload.maintenance_mode,
+        auto_ban_enabled=payload.auto_ban_enabled,
+        auto_ban_threshold=payload.auto_ban_threshold,
+        auto_ban_minutes=payload.auto_ban_minutes,
+        keep_alive_enabled=payload.keep_alive_enabled,
+        keep_alive_path=payload.keep_alive_path if payload.keep_alive_path.startswith("/") else f"/{payload.keep_alive_path}",
+        backup_upstream_url=backup_url,
         signing_secret=f"whsec_{secrets.token_hex(24)}",
     )
     db.add(ws)
@@ -169,6 +194,24 @@ def update_workspace(
         workspace.alert_webhook_url = cleaned_hook
     if payload.alert_threshold is not None:
         workspace.alert_threshold = payload.alert_threshold
+    if payload.maintenance_mode is not None:
+        workspace.maintenance_mode = payload.maintenance_mode
+    if payload.auto_ban_enabled is not None:
+        workspace.auto_ban_enabled = payload.auto_ban_enabled
+    if payload.auto_ban_threshold is not None:
+        workspace.auto_ban_threshold = payload.auto_ban_threshold
+    if payload.auto_ban_minutes is not None:
+        workspace.auto_ban_minutes = payload.auto_ban_minutes
+    if payload.keep_alive_enabled is not None:
+        workspace.keep_alive_enabled = payload.keep_alive_enabled
+    if payload.keep_alive_path is not None:
+        kp = payload.keep_alive_path.strip() or "/health"
+        workspace.keep_alive_path = kp if kp.startswith("/") else f"/{kp}"
+    if payload.backup_upstream_url is not None:
+        burl = payload.backup_upstream_url.strip().rstrip("/") or None
+        if burl:
+            validate_upstream_url(burl)
+        workspace.backup_upstream_url = burl
     db.commit()
     db.refresh(workspace)
     return _workspace_to_read(workspace)
@@ -529,17 +572,26 @@ def revoke_workspace_api_key(
 
 @router.get("/{workspace_id}/audit-logs")
 def get_workspace_audit_logs(
+    decision: str | None = Query(default=None),
+    search: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=500),
     ctx=Depends(require_workspace_admin),
     db: Session = Depends(get_db),
 ):
     _, workspace, _ = ctx
-    logs = (
-        db.query(AuditLog)
-        .filter(AuditLog.workspace_id == workspace.id)
-        .order_by(AuditLog.timestamp.desc())
-        .limit(50)
-        .all()
-    )
+    query = db.query(AuditLog).filter(AuditLog.workspace_id == workspace.id)
+    if decision and decision.upper() in ("ALLOW", "DENY"):
+        query = query.filter(AuditLog.decision == decision.upper())
+    if search and search.strip():
+        pattern = f"%{search.strip()}%"
+        query = query.filter(
+            or_(
+                AuditLog.resource.ilike(pattern),
+                AuditLog.request_id.ilike(pattern),
+                AuditLog.reason.ilike(pattern),
+            )
+        )
+    logs = query.order_by(AuditLog.timestamp.desc()).limit(limit).all()
     return [
         {
             "user_id": log.user_id,
@@ -554,6 +606,42 @@ def get_workspace_audit_logs(
         }
         for log in logs
     ]
+
+
+@router.get("/{workspace_id}/audit-logs/export")
+def export_workspace_audit_logs_csv(
+    decision: str | None = Query(default=None),
+    search: str | None = Query(default=None),
+    ctx=Depends(require_workspace_admin),
+    db: Session = Depends(get_db),
+):
+    _, workspace, _ = ctx
+    query = db.query(AuditLog).filter(AuditLog.workspace_id == workspace.id)
+    if decision and decision.upper() in ("ALLOW", "DENY"):
+        query = query.filter(AuditLog.decision == decision.upper())
+    if search and search.strip():
+        pattern = f"%{search.strip()}%"
+        query = query.filter(
+            or_(
+                AuditLog.resource.ilike(pattern),
+                AuditLog.request_id.ilike(pattern),
+                AuditLog.reason.ilike(pattern),
+            )
+        )
+    logs = query.order_by(AuditLog.timestamp.desc()).limit(1000).all()
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["timestamp", "decision", "action", "resource", "request_id", "user_id", "upstream_id", "reason"])
+    for l in logs:
+        writer.writerow([l.timestamp, l.decision, l.action, l.resource, l.request_id, l.user_id, l.upstream_id, l.reason])
+
+    filename = f"cloudshield-audit-{workspace.slug or workspace.id}.csv"
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/{workspace_id}/integration")
@@ -610,10 +698,13 @@ async def verify_cloudshield(request: Request, call_next):
         return JSONResponse({"detail": "Invalid gateway signature"}, status_code=403)
     return await call_next(request)"""
 
+    badge_url = f"{base_url}/badge/{workspace.slug or workspace.id}.svg"
     return {
         "workspace_id": workspace.id,
         "slug": workspace.slug,
         "gateway_url": gateway_url,
+        "badge_url": badge_url,
+        "badge_markdown": f"[![Protected by CloudShield]({badge_url})]({base_url}/dashboard)",
         "active_upstream": upstream.url if upstream else None,
         "allowed_origins": workspace.allowed_origins,
         "signing_secret": workspace.signing_secret,
@@ -740,3 +831,27 @@ async def test_workspace_alert(ctx=Depends(require_workspace_admin)):
     if not ok:
         raise HTTPException(status_code=400, detail=detail)
     return {"status": "sent", "detail": detail}
+
+
+# ---------- Mini Fail2Ban & Cold-Start Warmer ----------
+
+@router.get("/{workspace_id}/banned-ips")
+def get_workspace_banned_ips(ctx=Depends(require_workspace_admin)):
+    _, workspace, _ = ctx
+    return list_banned_ips(workspace.id)
+
+
+@router.delete("/{workspace_id}/banned-ips/{ip}", status_code=status.HTTP_204_NO_CONTENT)
+def unban_workspace_ip(ip: str, ctx=Depends(require_workspace_admin)):
+    _, workspace, _ = ctx
+    unban_ip(workspace.id, ip)
+    return None
+
+
+@router.post("/{workspace_id}/warm-up")
+async def warm_up_workspace_endpoint(
+    ctx=Depends(require_workspace_admin),
+    db: Session = Depends(get_db),
+):
+    _, workspace, _ = ctx
+    return await warm_up_workspace(db, workspace)

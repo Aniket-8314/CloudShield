@@ -20,10 +20,12 @@ from app.models.workspace import Workspace  # noqa: F401
 
 from app.api.audit import router as audit_router
 from app.api.auth import router as auth_router
+from app.api.badges import router as badges_router
 from app.api.gateway import router as gateway_router, saas_router
 from app.api.upstream import router as upstream_router
 from app.api.users import router as users_router
 from app.api.workspaces import router as workspaces_router
+from app.services.keep_alive import keep_alive_loop
 
 from app.middleware.error_handler import ErrorHandlerMiddleware
 from app.middleware.request_id import RequestIdMiddleware
@@ -50,11 +52,15 @@ app = FastAPI(
 
 @app.on_event("startup")
 async def validate_dev_upstream():
+    import asyncio
+    import sys
     if (
         os.getenv("ENV", "development").lower() == "production"
         and settings.DEV_ALLOW_LOCAL_UPSTREAM
     ):
         raise RuntimeError("DEV_ALLOW_LOCAL_UPSTREAM cannot be true in production mode")
+    if "pytest" not in sys.modules and os.getenv("DISABLE_KEEP_ALIVE") != "1":
+        asyncio.create_task(keep_alive_loop())
 
 
 class ControlPlaneCORSMiddleware:
@@ -96,6 +102,7 @@ app.include_router(saas_router)
 app.include_router(audit_router)
 app.include_router(upstream_router)
 app.include_router(workspaces_router)
+app.include_router(badges_router)
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 

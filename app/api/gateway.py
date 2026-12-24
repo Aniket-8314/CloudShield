@@ -19,6 +19,7 @@ from app.services.circuit_breaker import (
     record_failure as cb_record_failure,
     record_success as cb_record_success,
 )
+from app.services.ip_ban import get_client_ip, is_ip_banned, record_ip_failure
 from app.services.policy_engine import check_policy
 from app.services.proxy import forward_request
 from app.services.rate_limiter import check_rate_limit
@@ -28,7 +29,7 @@ from app.services.response_cache import (
     set_cached_response,
 )
 from app.services.signing import sign_upstream_request
-from app.services.upstream_manager import resolve_upstream
+from app.services.upstream_manager import resolve_upstream, validate_upstream_url
 
 router = APIRouter(prefix="/gateway", tags=["Gateway"])
 saas_router = APIRouter(prefix="/g", tags=["SaaS Gateway"])
@@ -188,6 +189,7 @@ async def saas_gateway_proxy(
     allow_origin = _resolve_cors_origin(request, workspace)
     upstream_path = f"/{path.lstrip('/')}" if path else "/"
     rid = get_current_request_id() or ""
+    client_ip = get_client_ip(request)
 
     # Handle browser CORS preflight cleanly
     if request.method == "OPTIONS":
@@ -197,8 +199,33 @@ async def saas_gateway_proxy(
         _apply_workspace_cors(headers, allow_origin)
         return Response(status_code=204, headers=headers)
 
+    # 0a. One-click Kill Switch (Maintenance Mode)
+    if workspace.maintenance_mode:
+        headers = {"X-CloudShield-Maintenance": "active"}
+        _apply_workspace_cors(headers, allow_origin)
+        return Response(
+            content='{"detail":"Workspace is currently in maintenance mode"}',
+            status_code=503,
+            media_type="application/json",
+            headers=headers,
+        )
+
+    # 0b. Mini Fail2Ban IP check (fast-reject banned IPs before auth/DB)
+    if workspace.auto_ban_enabled and is_ip_banned(workspace.id, client_ip):
+        raise HTTPException(
+            status_code=403,
+            detail="IP temporarily banned by CloudShield Fail2Ban",
+        )
+
     # Enforce per-workspace browser Origin allowlist when Origin header is present
     if request.headers.get("origin") and allow_origin is None:
+        if workspace.auto_ban_enabled:
+            record_ip_failure(
+                workspace.id,
+                client_ip,
+                threshold=workspace.auto_ban_threshold or 15,
+                ban_minutes=workspace.auto_ban_minutes or 15,
+            )
         _maybe_schedule_alert(background_tasks, workspace, "origin_blocked", upstream_path, rid)
         raise HTTPException(status_code=403, detail="Origin not allowed for workspace")
 
@@ -212,6 +239,13 @@ async def saas_gateway_proxy(
         )
     except HTTPException as exc:
         if exc.status_code in (401, 403):
+            if workspace.auto_ban_enabled:
+                record_ip_failure(
+                    workspace.id,
+                    client_ip,
+                    threshold=workspace.auto_ban_threshold or 15,
+                    ban_minutes=workspace.auto_ban_minutes or 15,
+                )
             create_audit_log(
                 db=db,
                 user_id=0,
@@ -234,6 +268,13 @@ async def saas_gateway_proxy(
         )
     except HTTPException as exc:
         if exc.status_code == 429:
+            if workspace.auto_ban_enabled:
+                record_ip_failure(
+                    workspace.id,
+                    client_ip,
+                    threshold=workspace.auto_ban_threshold or 15,
+                    ban_minutes=workspace.auto_ban_minutes or 15,
+                )
             create_audit_log(
                 db=db,
                 user_id=principal.user_id,
@@ -257,6 +298,13 @@ async def saas_gateway_proxy(
     )
 
     if not allowed:
+        if workspace.auto_ban_enabled:
+            record_ip_failure(
+                workspace.id,
+                client_ip,
+                threshold=workspace.auto_ban_threshold or 15,
+                ban_minutes=workspace.auto_ban_minutes or 15,
+            )
         create_audit_log(
             db=db,
             user_id=principal.user_id,
@@ -312,9 +360,12 @@ async def saas_gateway_proxy(
                 headers=resp_headers,
             )
 
-    # 5. Circuit breaker check (prevents cascading timeouts on failing backends)
+    # 5. Circuit breaker check (with automatic backup upstream failover)
     cb_ok, cb_state, retry_after = cb_allow_request(workspace.id)
-    if not cb_ok:
+    upstream_role_used = "primary"
+    backup_url = (workspace.backup_upstream_url or "").strip() or None
+
+    if not cb_ok and not backup_url:
         create_audit_log(
             db=db,
             user_id=principal.user_id,
@@ -332,6 +383,12 @@ async def saas_gateway_proxy(
 
     # 6. Resolve SSRF-validated upstream & write ALLOW audit record
     upstream = resolve_upstream(db, workspace.id, upstream_path)
+    target_url = upstream.url
+    if not cb_ok and backup_url:
+        validate_upstream_url(backup_url)
+        target_url = backup_url
+        upstream_role_used = "backup"
+
     create_audit_log(
         db=db,
         user_id=principal.user_id,
@@ -340,7 +397,7 @@ async def saas_gateway_proxy(
         resource=upstream_path,
         action=request.method,
         decision="ALLOW",
-        reason=f"policy_allowed:{principal.auth_type}",
+        reason=f"policy_allowed:{principal.auth_type}" + (":failover" if upstream_role_used == "backup" else ""),
     )
 
     # 7. Sign forwarded request with HMAC-SHA256 so origin backend can verify CloudShield
@@ -360,7 +417,7 @@ async def saas_gateway_proxy(
     try:
         upstream_resp = await forward_request(
             method=request.method,
-            upstream_url=upstream.url,
+            upstream_url=target_url,
             path=upstream_path,
             request=request,
             extra_headers=extra_headers,
@@ -368,16 +425,35 @@ async def saas_gateway_proxy(
             forward_authorization=should_forward_auth,
         )
     except HTTPException as exc:
-        if exc.status_code in (502, 504):
+        if upstream_role_used == "primary" and exc.status_code in (502, 504):
             cb_record_failure(workspace.id)
-        raise
+            if backup_url:
+                validate_upstream_url(backup_url)
+                upstream_role_used = "backup"
+                upstream_resp = await forward_request(
+                    method=request.method,
+                    upstream_url=backup_url,
+                    path=upstream_path,
+                    request=request,
+                    extra_headers=extra_headers,
+                    query_string=request.url.query,
+                    forward_authorization=should_forward_auth,
+                )
+            else:
+                raise
+        else:
+            raise
 
-    if upstream_resp.status_code >= 500:
-        cb_record_failure(workspace.id)
-    else:
-        cb_record_success(workspace.id)
+    if upstream_role_used == "primary":
+        if upstream_resp.status_code >= 500:
+            cb_record_failure(workspace.id)
+        else:
+            cb_record_success(workspace.id)
 
-    resp_headers = {"X-Circuit-Breaker": cb_state}
+    resp_headers = {
+        "X-Circuit-Breaker": cb_state,
+        "X-CloudShield-Upstream": upstream_role_used,
+    }
     content_type = upstream_resp.headers.get("content-type", "")
     if content_type:
         resp_headers["Content-Type"] = content_type

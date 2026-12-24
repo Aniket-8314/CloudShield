@@ -18,6 +18,13 @@ class WorkspaceCreate(BaseModel):
         None, description="Discord or Telegram HTTPS webhook URL for attack alerts"
     )
     alert_threshold: int = Field(10, ge=2, le=1000)
+    maintenance_mode: bool = False
+    auto_ban_enabled: bool = False
+    auto_ban_threshold: int = Field(15, ge=3, le=1000)
+    auto_ban_minutes: int = Field(15, ge=1, le=1440)
+    keep_alive_enabled: bool = False
+    keep_alive_path: str = Field("/health", min_length=1, max_length=128)
+    backup_upstream_url: Optional[str] = None
 
 
 class WorkspaceUpdate(BaseModel):
@@ -29,6 +36,13 @@ class WorkspaceUpdate(BaseModel):
     cache_ttl_seconds: Optional[int] = Field(None, ge=5, le=3600)
     alert_webhook_url: Optional[str] = None
     alert_threshold: Optional[int] = Field(None, ge=2, le=1000)
+    maintenance_mode: Optional[bool] = None
+    auto_ban_enabled: Optional[bool] = None
+    auto_ban_threshold: Optional[int] = Field(None, ge=3, le=1000)
+    auto_ban_minutes: Optional[int] = Field(None, ge=1, le=1440)
+    keep_alive_enabled: Optional[bool] = None
+    keep_alive_path: Optional[str] = Field(None, min_length=1, max_length=128)
+    backup_upstream_url: Optional[str] = None
 
 
 class WorkspaceRead(BaseModel):
@@ -45,6 +59,15 @@ class WorkspaceRead(BaseModel):
     cache_ttl_seconds: int = 30
     alert_webhook_url: Optional[str] = None
     alert_threshold: int = 10
+    maintenance_mode: bool = False
+    auto_ban_enabled: bool = False
+    auto_ban_threshold: int = 15
+    auto_ban_minutes: int = 15
+    keep_alive_enabled: bool = False
+    keep_alive_path: str = "/health"
+    backup_upstream_url: Optional[str] = None
+    last_security_score: Optional[int] = None
+    last_security_grade: Optional[str] = None
     gateway_path: Optional[str] = None
     created_at: datetime
 

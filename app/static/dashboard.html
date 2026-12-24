@@ -368,14 +368,45 @@
           </div>
           <label>Attack Alert Webhook (free Discord or Telegram HTTPS URL, optional)</label>
           <input id="editWsAlertWebhook" placeholder="https://discord.com/api/webhooks/..." />
+          <label>Backup Upstream URL (optional failover when Circuit Breaker trips OPEN)</label>
+          <input id="editWsBackupUrl" placeholder="https://my-backup-backend.onrender.com" />
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:10px;">
+            <input id="editWsMaintenance" type="checkbox" style="width:auto; margin:0;" />
+            <span style="color: var(--danger-text); font-weight: 600;">Kill Switch: Enable Maintenance Mode (returns 503 immediately)</span>
+          </label>
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:10px;">
+            <input id="editWsAutoBan" type="checkbox" style="width:auto; margin:0;" />
+            <span>Enable Mini Fail2Ban (auto-ban abusive IPs on repeated 401/403/429)</span>
+          </label>
+          <div class="grid grid-2" style="gap: 10px;">
+            <div>
+              <label>Ban Threshold (fails / 60s)</label>
+              <input id="editWsBanThreshold" type="number" min="3" max="1000" value="15" />
+            </div>
+            <div>
+              <label>Ban Duration (minutes)</label>
+              <input id="editWsBanMinutes" type="number" min="1" max="1440" value="15" />
+            </div>
+          </div>
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:10px;">
+            <input id="editWsKeepAlive" type="checkbox" style="width:auto; margin:0;" />
+            <span>Keep-Alive Warmer (ping free-tier backend every 12 min to avoid cold starts)</span>
+          </label>
+          <label>Keep-Alive Health Path</label>
+          <input id="editWsKeepAlivePath" placeholder="/health" value="/health" />
           <div class="row" style="margin-top: 4px;">
             <button onclick="updateWorkspace()">Save Settings</button>
             <button type="button" class="secondary small" onclick="purgeCache()">Purge Cache</button>
             <button type="button" class="secondary small" onclick="sendTestAlert()">Send Test Alert</button>
+            <button type="button" class="secondary small" onclick="warmUpNow()">Warm Up Now</button>
           </div>
           <div class="row" style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); justify-content: space-between;">
             <span class="muted">Circuit Breaker: <span id="cbStateBadge" class="pill-allow">CLOSED</span> <span id="cbFailuresText" class="muted"></span></span>
             <button type="button" class="secondary small" onclick="resetBreaker()">Reset Breaker</button>
+          </div>
+          <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border);">
+            <label>Banned IPs (Fail2Ban)</label>
+            <div id="bannedIpsList" class="muted">No banned IPs.</div>
           </div>
         </div>
       </div>
@@ -470,6 +501,16 @@
             <pre id="fastapiSnippet"></pre>
           </div>
         </div>
+        <div style="margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border);">
+          <div class="row" style="justify-content: space-between; margin-bottom: 8px;">
+            <h4 style="margin: 0;">README Security Badge</h4>
+            <img id="badgePreview" alt="CloudShield badge preview" style="height: 20px;" />
+          </div>
+          <div class="row">
+            <code id="badgeMarkdownBox" style="padding: 9px 12px; flex: 1; word-break: break-all;">—</code>
+            <button type="button" class="secondary small" onclick="copySnippet('badgeMarkdownBox', this)">Copy</button>
+          </div>
+        </div>
       </div>
 
       <!-- TAB 6: MEMBERS -->
@@ -519,7 +560,16 @@
         <div class="card">
           <div class="row" style="justify-content: space-between; margin-bottom: 12px;">
             <h3 style="margin: 0;">Security Audit Trail</h3>
-            <button class="secondary small" onclick="loadWorkspaceDetails()">Refresh</button>
+            <div class="row">
+              <select id="auditDecisionFilter" onchange="loadFilteredAudit()" style="width: auto; margin-bottom: 0; padding: 6px 10px; font-size: 12px;">
+                <option value="">All Decisions</option>
+                <option value="ALLOW">ALLOW only</option>
+                <option value="DENY">DENY only</option>
+              </select>
+              <input id="auditSearchInput" placeholder="Search route / request_id / reason..." oninput="debouncedAuditSearch()" style="width: 240px; margin-bottom: 0; padding: 6px 10px; font-size: 12px;" />
+              <button type="button" class="secondary small" onclick="exportAuditCsv()">Export CSV</button>
+              <button type="button" class="secondary small" onclick="loadWorkspaceDetails()">Refresh</button>
+            </div>
           </div>
           <div style="overflow-x: auto;">
             <table>
@@ -691,9 +741,16 @@
         document.getElementById("editWsCacheTtl").value = ws.cache_ttl_seconds || 30;
         document.getElementById("editWsAlertWebhook").value = ws.alert_webhook_url || "";
         document.getElementById("editWsAlertThreshold").value = ws.alert_threshold || 10;
+        document.getElementById("editWsBackupUrl").value = ws.backup_upstream_url || "";
+        document.getElementById("editWsMaintenance").checked = Boolean(ws.maintenance_mode);
+        document.getElementById("editWsAutoBan").checked = Boolean(ws.auto_ban_enabled);
+        document.getElementById("editWsBanThreshold").value = ws.auto_ban_threshold || 15;
+        document.getElementById("editWsBanMinutes").value = ws.auto_ban_minutes || 15;
+        document.getElementById("editWsKeepAlive").checked = Boolean(ws.keep_alive_enabled);
+        document.getElementById("editWsKeepAlivePath").value = ws.keep_alive_path || "/health";
       }
       try {
-        const [upstreams, policies, keys, members, audit, integ, analytics] = await Promise.all([
+        const [upstreams, policies, keys, members, audit, integ, analytics, banned] = await Promise.all([
           api(`/workspaces/${activeWorkspaceId}/upstreams`),
           api(`/workspaces/${activeWorkspaceId}/policies`),
           api(`/workspaces/${activeWorkspaceId}/api-keys`),
@@ -701,6 +758,7 @@
           api(`/workspaces/${activeWorkspaceId}/audit-logs`),
           api(`/workspaces/${activeWorkspaceId}/integration`),
           api(`/workspaces/${activeWorkspaceId}/analytics`),
+          api(`/workspaces/${activeWorkspaceId}/banned-ips`),
         ]);
         renderUpstreams(upstreams);
         renderPolicies(policies);
@@ -708,9 +766,12 @@
         renderMembers(members);
         renderAudit(audit);
         renderAnalytics(analytics);
+        renderBannedIps(banned);
         document.getElementById("signingSecretBox").textContent = integ.signing_secret;
         document.getElementById("expressSnippet").textContent = integ.express_middleware;
         document.getElementById("fastapiSnippet").textContent = integ.fastapi_middleware;
+        document.getElementById("badgeMarkdownBox").textContent = integ.badge_markdown || "";
+        if (integ.badge_url) document.getElementById("badgePreview").src = integ.badge_url;
       } catch (e) { notify(e.message, true); }
     }
 
@@ -881,6 +942,82 @@
       }
     }
 
+    let auditSearchTimer = null;
+    function debouncedAuditSearch() {
+      clearTimeout(auditSearchTimer);
+      auditSearchTimer = setTimeout(loadFilteredAudit, 250);
+    }
+
+    async function loadFilteredAudit() {
+      if (!activeWorkspaceId) return;
+      const params = new URLSearchParams();
+      const dec = document.getElementById("auditDecisionFilter").value;
+      const search = document.getElementById("auditSearchInput").value.trim();
+      if (dec) params.set("decision", dec);
+      if (search) params.set("search", search);
+      const qs = params.toString() ? `?${params.toString()}` : "";
+      try {
+        const rows = await api(`/workspaces/${activeWorkspaceId}/audit-logs${qs}`);
+        renderAudit(rows);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function exportAuditCsv() {
+      if (!activeWorkspaceId) return;
+      const params = new URLSearchParams();
+      const dec = document.getElementById("auditDecisionFilter").value;
+      const search = document.getElementById("auditSearchInput").value.trim();
+      if (dec) params.set("decision", dec);
+      if (search) params.set("search", search);
+      const qs = params.toString() ? `?${params.toString()}` : "";
+      try {
+        const res = await fetch(`/workspaces/${activeWorkspaceId}/audit-logs/export${qs}`, {
+          headers: { Authorization: "Bearer " + token },
+        });
+        if (!res.ok) throw new Error("Failed to export CSV");
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `cloudshield-audit-${activeWorkspaceId}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        notify("Audit logs exported to CSV");
+      } catch (e) { notify(e.message, true); }
+    }
+
+    function renderBannedIps(items) {
+      const box = document.getElementById("bannedIpsList");
+      if (!items || !items.length) {
+        box.textContent = "No banned IPs.";
+        return;
+      }
+      box.innerHTML = items.map((b) => `
+        <div class="row" style="justify-content:space-between; margin-top:6px;">
+          <span><code>${b.ip}</code> (${b.failures} fails${b.ttl_seconds > 0 ? `, ${b.ttl_seconds}s left` : ""})</span>
+          <button type="button" class="secondary small" onclick="unbanIp('${b.ip}')">Unban</button>
+        </div>`).join("");
+    }
+
+    async function unbanIp(ip) {
+      try {
+        await api(`/workspaces/${activeWorkspaceId}/banned-ips/${encodeURIComponent(ip)}`, { method: "DELETE" });
+        notify(`Unbanned ${ip}`);
+        await loadWorkspaceDetails();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function warmUpNow() {
+      try {
+        const res = await api(`/workspaces/${activeWorkspaceId}/warm-up`, { method: "POST" });
+        if (res.warm) {
+          notify(`Backend awake! HTTP ${res.status_code} in ${res.latency_ms}ms`);
+        } else {
+          notify(`Warm-up failed: ${res.error || "HTTP " + res.status_code} (${res.latency_ms}ms)`, true);
+        }
+      } catch (e) { notify(e.message, true); }
+    }
+
     async function updateWorkspace() {
       try {
         await api(`/workspaces/${activeWorkspaceId}`, {
@@ -893,6 +1030,13 @@
             cache_ttl_seconds: Number(document.getElementById("editWsCacheTtl").value || 30),
             alert_webhook_url: document.getElementById("editWsAlertWebhook").value.trim(),
             alert_threshold: Number(document.getElementById("editWsAlertThreshold").value || 10),
+            backup_upstream_url: document.getElementById("editWsBackupUrl").value.trim(),
+            maintenance_mode: document.getElementById("editWsMaintenance").checked,
+            auto_ban_enabled: document.getElementById("editWsAutoBan").checked,
+            auto_ban_threshold: Number(document.getElementById("editWsBanThreshold").value || 15),
+            auto_ban_minutes: Number(document.getElementById("editWsBanMinutes").value || 15),
+            keep_alive_enabled: document.getElementById("editWsKeepAlive").checked,
+            keep_alive_path: document.getElementById("editWsKeepAlivePath").value.trim() || "/health",
           }),
         });
         notify("Workspace settings updated");
