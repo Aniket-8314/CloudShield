@@ -117,4 +117,7 @@ async def health():
 
 @app.get("/dashboard", include_in_schema=False)
 async def dashboard():
-    return FileResponse(STATIC_DIR / "dashboard.html")
+    return FileResponse(
+        STATIC_DIR / "dashboard.html",
+        headers={"Cache-Control": "no-store"},
+    )

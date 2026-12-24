@@ -293,12 +293,18 @@
           <button class="danger small" onclick="rotateSecret()">Rotate Secret</button>
         </div>
         <div class="grid grid-2">
-          <div>
-            <h4>Express.js (Node) Verification Middleware</h4>
+          <div style="min-width: 0;">
+            <div class="row" style="justify-content: space-between; margin-bottom: 8px;">
+              <h4 style="margin: 0;">Express.js (Node) Verification Middleware</h4>
+              <button type="button" class="secondary small" onclick="copySnippet('expressSnippet', this)">Copy</button>
+            </div>
             <pre id="expressSnippet"></pre>
           </div>
-          <div>
-            <h4>FastAPI (Python) Verification Middleware</h4>
+          <div style="min-width: 0;">
+            <div class="row" style="justify-content: space-between; margin-bottom: 8px;">
+              <h4 style="margin: 0;">FastAPI (Python) Verification Middleware</h4>
+              <button type="button" class="secondary small" onclick="copySnippet('fastapiSnippet', this)">Copy</button>
+            </div>
             <pre id="fastapiSnippet"></pre>
           </div>
         </div>
@@ -352,6 +358,17 @@
     function copyText(text) {
       navigator.clipboard.writeText(text);
       notify("Copied to clipboard");
+    }
+
+    function copySnippet(elementId, btn) {
+      const code = document.getElementById(elementId).textContent;
+      navigator.clipboard.writeText(code);
+      notify("Snippet copied to clipboard");
+      if (btn) {
+        const prev = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(() => { btn.textContent = prev; }, 2000);
+      }
     }
 
     async function api(path, opts = {}) {
