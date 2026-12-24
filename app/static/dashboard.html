@@ -106,6 +106,21 @@
     .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .hidden { display: none; }
     .muted { color: var(--muted); font-size: 13px; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(5, 8, 18, 0.78); backdrop-filter: blur(5px);
+      display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 100;
+    }
+    .modal-backdrop.hidden { display: none; }
+    .modal {
+      width: 100%; max-width: 540px; background: var(--panel);
+      border: 1px solid var(--border); border-radius: 16px; padding: 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .key-box {
+      display: flex; gap: 10px; align-items: center; margin: 14px 0;
+      padding: 12px; border-radius: 10px; background: #090d1a; border: 1px solid var(--border);
+    }
+    .key-box code { border: none; padding: 0; background: transparent; flex: 1; word-break: break-all; }
   </style>
 </head>
 <body>
@@ -249,7 +264,6 @@
 
       <!-- TAB 4: API KEYS -->
       <div id="tabApiKeys" class="tabPanel hidden">
-        <div id="newKeyBanner" class="alert hidden"></div>
         <div class="card">
           <h3>Generate API Key</h3>
           <div class="grid grid-3">
@@ -380,6 +394,7 @@
     }
 
     function logout() {
+      closeApiKeyModal();
       token = "";
       activeWorkspaceId = "";
       localStorage.removeItem("cs_token");
@@ -428,6 +443,7 @@
     }
 
     function selectWorkspace(id) {
+      closeApiKeyModal();
       activeWorkspaceId = id;
       localStorage.setItem("cs_ws_id", id);
       loadWorkspaceDetails();
@@ -521,6 +537,7 @@
 
     async function createWorkspace() {
       try {
+        closeApiKeyModal();
         const ws = await api("/workspaces/", {
           method: "POST",
           body: JSON.stringify({
@@ -592,44 +609,50 @@
       await loadWorkspaceDetails();
     }
 
+    let pendingRawKey = "";
+
+    function openApiKeyModal(rawKey, keyName) {
+      pendingRawKey = rawKey;
+      document.getElementById("modalKeyName").textContent = keyName || "API Key";
+      document.getElementById("modalKeyValue").textContent = rawKey;
+      const copyBtn = document.getElementById("modalCopyBtn");
+      copyBtn.textContent = "Copy Key";
+      document.getElementById("apiKeyModal").classList.remove("hidden");
+    }
+
+    function copyModalKey() {
+      if (!pendingRawKey) return;
+      copyText(pendingRawKey);
+      const copyBtn = document.getElementById("modalCopyBtn");
+      copyBtn.textContent = "Copied!";
+      setTimeout(() => { copyBtn.textContent = "Copy Key"; }, 2000);
+    }
+
+    function closeApiKeyModal() {
+      pendingRawKey = "";
+      const valEl = document.getElementById("modalKeyValue");
+      if (valEl) valEl.textContent = "";
+      const modal = document.getElementById("apiKeyModal");
+      if (modal) modal.classList.add("hidden");
+    }
+
     async function createApiKey() {
       try {
-        const days = document.getElementById("keyDays").value;
+        const nameInput = document.getElementById("keyName");
+        const daysInput = document.getElementById("keyDays");
+        const keyName = nameInput.value.trim();
+        const days = daysInput.value;
         const created = await api(`/workspaces/${activeWorkspaceId}/api-keys`, {
           method: "POST",
           body: JSON.stringify({
-            name: document.getElementById("keyName").value.trim(),
+            name: keyName,
             role: document.getElementById("keyRole").value.trim(),
             expires_in_days: days ? Number(days) : null,
           }),
         });
-        const banner = document.getElementById("newKeyBanner");
-        banner.innerHTML = "";
-        const wrap = document.createElement("div");
-        wrap.className = "row";
-        wrap.style.justifyContent = "space-between";
-        const left = document.createElement("div");
-        left.style.flex = "1";
-        left.style.wordBreak = "break-all";
-        const label = document.createElement("span");
-        label.textContent = "New API Key (copy now — shown only once): ";
-        const codeEl = document.createElement("code");
-        codeEl.textContent = created.raw_key;
-        left.appendChild(label);
-        left.appendChild(codeEl);
-        const copyBtn = document.createElement("button");
-        copyBtn.type = "button";
-        copyBtn.className = "secondary small";
-        copyBtn.textContent = "Copy Key";
-        copyBtn.onclick = () => {
-          copyText(created.raw_key);
-          copyBtn.textContent = "Copied!";
-          setTimeout(() => (copyBtn.textContent = "Copy Key"), 2000);
-        };
-        wrap.appendChild(left);
-        wrap.appendChild(copyBtn);
-        banner.appendChild(wrap);
-        banner.classList.remove("hidden");
+        nameInput.value = "";
+        daysInput.value = "";
+        openApiKeyModal(created.raw_key, created.name);
         await loadWorkspaceDetails();
       } catch (e) { notify(e.message, true); }
     }
@@ -669,13 +692,35 @@
     }
 
     function switchTab(id, btn) {
+      closeApiKeyModal();
       document.querySelectorAll(".tabPanel").forEach((el) => el.classList.add("hidden"));
       document.querySelectorAll(".tab").forEach((el) => el.classList.remove("active"));
       document.getElementById(id).classList.remove("hidden");
       btn.classList.add("active");
     }
 
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeApiKeyModal();
+    });
+
     initSession();
   </script>
+
+  <!-- ONE-TIME API KEY MODAL -->
+  <div id="apiKeyModal" class="modal-backdrop hidden" onclick="if (event.target === this) closeApiKeyModal()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalKeyTitle">
+      <h3 id="modalKeyTitle" style="margin-bottom: 6px;">Save Your New API Key</h3>
+      <p class="muted" style="margin-top: 0;">
+        Key <strong id="modalKeyName"></strong> was created. Copy it now — for security, it will <strong>never be shown again</strong> once you close this pop-up.
+      </p>
+      <div class="key-box">
+        <code id="modalKeyValue"></code>
+        <button id="modalCopyBtn" type="button" class="secondary small" onclick="copyModalKey()">Copy Key</button>
+      </div>
+      <div class="row" style="justify-content: flex-end; margin-top: 16px;">
+        <button type="button" onclick="closeApiKeyModal()">I've Saved It</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
