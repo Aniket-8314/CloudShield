@@ -6,6 +6,12 @@ from sqlalchemy.orm import sessionmaker, declarative_base
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./cloudshield.db")
 
+# Render provides postgres:// or postgresql:// URLs; normalize for psycopg v3
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+psycopg://", 1)
+elif DATABASE_URL.startswith("postgresql://"):
+    DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1)
+
 
 if DATABASE_URL.startswith("sqlite"):
     engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
@@ -31,7 +37,7 @@ def ensure_schema(bind_engine=engine):
             ("allowed_origins", "VARCHAR DEFAULT '*'"),
             ("signing_secret", "VARCHAR NOT NULL DEFAULT ''"),
             ("rate_limit_per_minute", "INTEGER NOT NULL DEFAULT 60"),
-            ("forward_authorization", "BOOLEAN NOT NULL DEFAULT 0"),
+            ("forward_authorization", "BOOLEAN NOT NULL DEFAULT FALSE"),
         ],
         "policies": [
             ("workspace_id", "INTEGER"),
