@@ -553,7 +553,7 @@
             <div class="setting-row">
               <div>
                 <strong>Forward <code>Authorization</code></strong>
-                <span class="desc">Pass app JWTs when authenticating via API key (e.g. CivicLens)</span>
+                <span class="desc">Pass app JWTs when authenticating via API key</span>
               </div>
               <label class="switch"><input id="editWsForwardAuth" type="checkbox" /><span class="slider"></span></label>
             </div>
@@ -596,7 +596,10 @@
             <div class="grid" style="grid-template-columns: 1.8fr 1fr; gap: 10px;">
               <div>
                 <label>Discord / Telegram Webhook (HTTPS)</label>
-                <input id="editWsAlertWebhook" placeholder="https://discord.com/api/webhooks/..." />
+                <div class="row" style="flex-wrap: nowrap; gap: 6px;">
+                  <input id="editWsAlertWebhook" type="password" autocomplete="off" placeholder="https://discord.com/api/webhooks/..." style="flex:1; margin-bottom:8px;" />
+                  <button type="button" class="secondary small" style="margin-bottom:8px; height:34px;" onclick="toggleWebhookVisibility(this)">Show</button>
+                </div>
               </div>
               <div>
                 <label>Alert Threshold / 60s</label>
@@ -1149,6 +1152,17 @@
         notify("Circuit breaker reset to CLOSED");
         await loadWorkspaceDetails();
       } catch (e) { notify(e.message, true); }
+    }
+
+    function toggleWebhookVisibility(btn) {
+      const inp = document.getElementById("editWsAlertWebhook");
+      if (inp.type === "password") {
+        inp.type = "text";
+        btn.textContent = "Hide";
+      } else {
+        inp.type = "password";
+        btn.textContent = "Show";
+      }
     }
 
     async function sendTestAlert() {

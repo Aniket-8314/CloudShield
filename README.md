@@ -7,12 +7,13 @@
 
 ---
 
-## Live Deployment & Real-World Case Study (`CivicLens`)
+## Example Deployment Pattern
 
-- **CloudShield Dashboard:** `https://cloudshield-gateway-dho9.onrender.com/dashboard`
-- **Protected Production App:** **CivicLens** (`Vercel` frontend → `CloudShield` on Render → `CivicLens API` on Render)
-  - Direct bypass attempt `GET https://civiclensapi.onrender.com/` → **`403 Forbidden`** (`{"detail":"Direct backend access forbidden"}`)
-  - Authenticated gateway call via `https://cloudshield-gateway-dho9.onrender.com/g/civiclens/...` → **`200 OK`** with `X-Request-Id`, `X-Cache`, `X-Circuit-Breaker`, and SQL audit logging (`ALLOW | policy_allowed:api_key`)
+- **Frontend:** Hosted on Vercel / Netlify / mobile app (`https://my-app.vercel.app`)
+- **Gateway:** CloudShield deployed on Render / Railway / Docker (`https://your-gateway.onrender.com/dashboard`)
+- **Backend:** Any protected FastAPI / Express / Go API (`https://my-api.onrender.com`)
+  - Direct bypass attempt `GET https://my-api.onrender.com/` → **`403 Forbidden`** (`{"detail":"Direct backend access forbidden"}`)
+  - Authenticated gateway call via `https://your-gateway.onrender.com/g/my-app/...` → **`200 OK`** with `X-Request-Id`, `X-Cache`, `X-Circuit-Breaker`, and SQL audit logging (`ALLOW | policy_allowed:api_key`)
 
 ---
 

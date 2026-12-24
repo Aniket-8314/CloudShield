@@ -339,7 +339,7 @@
         <div class="grid-3" style="margin-top: 24px;">
           <div class="mini-card">
             <h4>Multi-Tenant Workspaces</h4>
-            <p>Protect multiple projects (e.g., CivicLens, Portfolio API, SaaS app) from a single dashboard with strict isolation.</p>
+            <p>Protect multiple projects (e.g., E-Commerce API, Portfolio API, SaaS app) from a single dashboard with strict isolation.</p>
           </div>
           <div class="mini-card">
             <h4>Anti-Bypass HMAC Lock</h4>
@@ -400,13 +400,13 @@
             <li>Open <a href="/dashboard" style="color:var(--accent-2)">/dashboard</a> and register a developer account, then sign in.</li>
             <li>In the left sidebar, open <strong>Create / Settings</strong> and fill out <strong>Create New Workspace</strong>:
               <ul>
-                <li><strong>Workspace Name:</strong> e.g. <code>CivicLens</code></li>
-                <li><strong>URL Slug:</strong> lowercase letters/hyphens only, e.g. <code>civiclens</code> (becomes <code>/g/civiclens</code>)</li>
-                <li><strong>Allowed Frontend Origins:</strong> your exact frontend origin(s), comma-separated — e.g. <code>https://civiclens-profile.vercel.app</code> (trailing slashes are stripped automatically).</li>
+                <li><strong>Workspace Name:</strong> e.g. <code>My App</code></li>
+                <li><strong>URL Slug:</strong> lowercase letters/hyphens only, e.g. <code>my-app</code> (becomes <code>/g/my-app</code>)</li>
+                <li><strong>Allowed Frontend Origins:</strong> your exact frontend origin(s), comma-separated — e.g. <code>https://my-app.vercel.app</code> (trailing slashes are stripped automatically).</li>
                 <li><strong>Rate Limit:</strong> e.g. <code>60</code> requests/minute.</li>
               </ul>
             </li>
-            <li>If your backend has its <strong>own JWT user login</strong> (like CivicLens sending <code>Authorization: Bearer ...</code>), check ✅ <strong>Forward <code>Authorization</code> header to backend</strong> in <em>Active Workspace Settings</em> and click <strong>Save Settings</strong>.</li>
+            <li>If your backend has its <strong>own JWT user login</strong> (sending <code>Authorization: Bearer ...</code>), check ✅ <strong>Forward <code>Authorization</code> header to backend</strong> in <em>Active Workspace Settings</em> and click <strong>Save All Settings</strong>.</li>
           </ol>
         </div>
 
@@ -725,7 +725,10 @@ docker compose up -d --build</pre>
       </section>
 
       <section id="faq">
-        <h2>Troubleshooting &amp; FAQ</h2>
+        <h2>Troubleshooting, Security Best Practices &amp; FAQ</h2>
+        <div class="callout ok" style="margin-bottom:14px;">
+          <strong>Public Sharing Checklist:</strong> Never commit or paste <code>cs_live_...</code> API keys, <code>whsec_...</code> signing secrets, or Discord/Telegram bot tokens into GitHub, screenshots, or chat. Webhook fields in the dashboard are masked by default — rotate immediately if a secret is ever exposed.
+        </div>
         <div class="mini-card" style="margin-bottom:10px;">
           <h4>Why can't I see my full API key again after closing the pop-up or logging out?</h4>
           <p>By design (same as Stripe, GitHub, and OpenAI). CloudShield stores only a SHA-256 hash, so even a database leak cannot expose active keys. If you lose a key, revoke it and generate a new one.</p>
