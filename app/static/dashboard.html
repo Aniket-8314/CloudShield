@@ -318,6 +318,75 @@
       padding: 12px; border-radius: 10px; background: var(--code-bg); border: 1px solid var(--border);
     }
     .key-box code { border: none; padding: 0; background: transparent; flex: 1; word-break: break-all; }
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .bento-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+    }
+    .bento-card h4 {
+      margin: 0 0 10px;
+      font-size: 13.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .bento-card input { margin-bottom: 8px; padding: 8px 10px; font-size: 13px; }
+    .bento-card label { font-size: 11.5px; margin-bottom: 4px; }
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 0;
+      border-top: 1px solid var(--border);
+      font-size: 12.5px;
+    }
+    .setting-row:first-of-type { border-top: none; padding-top: 2px; }
+    .setting-row .desc { font-size: 11px; color: var(--muted); display: block; margin-top: 1px; }
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 38px;
+      height: 22px;
+      flex-shrink: 0;
+      margin: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; margin: 0; }
+    .slider {
+      position: absolute; cursor: pointer; inset: 0;
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 999px; transition: 0.2s ease;
+    }
+    .slider::before {
+      content: ""; position: absolute; height: 14px; width: 14px; left: 3px; bottom: 3px;
+      background: var(--muted); border-radius: 50%; transition: 0.2s ease;
+    }
+    .switch input:checked + .slider {
+      background: var(--accent); border-color: var(--accent);
+    }
+    .switch input:checked + .slider::before {
+      transform: translateX(16px); background: #fff;
+    }
+    .switch.danger-switch input:checked + .slider {
+      background: #ef4444; border-color: #ef4444;
+    }
+    .settings-bar {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      margin-bottom: 12px; padding: 11px 16px; border-radius: 12px;
+      background: var(--panel); border: 1px solid var(--border);
+    }
+    @media (max-width: 1050px) {
+      .bento-grid { grid-template-columns: 1fr; }
+    }
     @media (max-width: 900px) {
       .app-layout { grid-template-columns: 1fr; }
       .sidebar { position: static; max-height: none; }
@@ -382,7 +451,7 @@
           <div class="tabs">
             <button type="button" class="tab active" onclick="switchTab('tabWorkspaces', this)">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-              <span>Create / Settings</span>
+              <span>Workspace Settings</span>
             </button>
             <button type="button" class="tab" onclick="switchTab('tabUpstream', this)">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
@@ -435,101 +504,142 @@
         </aside>
 
         <div class="workspace-content">
-          <div class="card">
-            <div class="row" style="justify-content: space-between;">
-              <div style="flex: 1; min-width: 240px;">
+          <div class="card" style="padding: 14px 18px; margin-bottom: 14px;">
+            <div class="row" style="justify-content: space-between; align-items: flex-end;">
+              <div style="flex: 1; min-width: 220px;">
                 <label>Active Workspace</label>
-                <select id="workspaceSelect" onchange="selectWorkspace(this.value)" style="margin-bottom:0;"></select>
+                <div class="row" style="flex-wrap: nowrap;">
+                  <select id="workspaceSelect" onchange="selectWorkspace(this.value)" style="margin-bottom:0; flex:1;"></select>
+                  <button type="button" class="secondary small" style="white-space:nowrap; height:38px;" onclick="openCreateWsModal()">+ New</button>
+                </div>
               </div>
-              <div style="flex: 2; min-width: 280px;">
+              <div style="flex: 1.8; min-width: 260px;">
                 <label>Your Gateway Base URL (use this in Vercel instead of raw backend URL)</label>
-                <div class="row">
-                  <code id="gatewayUrlBox" style="padding: 10px 12px; flex: 1;">—</code>
-                  <button class="secondary small" onclick="copyText(document.getElementById('gatewayUrlBox').textContent)">Copy</button>
+                <div class="row" style="flex-wrap: nowrap;">
+                  <code id="gatewayUrlBox" style="padding: 9px 12px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">—</code>
+                  <button type="button" class="secondary small" style="height:38px;" onclick="copyText(document.getElementById('gatewayUrlBox').textContent)">Copy</button>
                 </div>
               </div>
             </div>
           </div>
 
-      <!-- TAB 1: WORKSPACES -->
-      <div id="tabWorkspaces" class="tabPanel grid grid-2">
-        <div class="card">
-          <h3>Create New Workspace</h3>
-          <label>Workspace Name</label>
-          <input id="wsName" placeholder="My Store Prod" />
-          <label>URL Slug (optional, lowercase &amp; hyphens)</label>
-          <input id="wsSlug" placeholder="my-store-prod" />
-          <label>Allowed Frontend Origins (comma-separated, e.g. https://myapp.vercel.app)</label>
-          <input id="wsOrigins" value="*" />
-          <label>Rate Limit (requests / minute)</label>
-          <input id="wsRate" type="number" value="60" />
-          <button onclick="createWorkspace()">Create Workspace</button>
+      <!-- TAB 1: COMPACT BENTO WORKSPACE SETTINGS -->
+      <div id="tabWorkspaces" class="tabPanel">
+        <div class="settings-bar">
+          <div class="row" style="gap: 10px;">
+            <strong style="color:var(--heading); font-size:14px;">Active Workspace Settings</strong>
+            <span class="muted" style="font-size:12px;">Circuit: <span id="cbStateBadge" class="pill-allow">CLOSED</span> <span id="cbFailuresText" class="muted"></span></span>
+          </div>
+          <div class="row">
+            <button type="button" class="secondary small" onclick="resetBreaker()">Reset Breaker</button>
+            <button type="button" onclick="updateWorkspace()" style="padding: 8px 16px;">Save All Settings</button>
+          </div>
         </div>
-        <div class="card">
-          <h3>Active Workspace Settings</h3>
-          <label>Allowed Frontend Origins</label>
-          <input id="editWsOrigins" placeholder="https://myapp.vercel.app" />
-          <label>Rate Limit (requests / minute)</label>
-          <input id="editWsRate" type="number" />
-          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:10px;">
-            <input id="editWsForwardAuth" type="checkbox" style="width:auto; margin:0;" />
-            <span>Forward <code>Authorization</code> header to backend (for apps with their own JWT login like CivicLens)</span>
-          </label>
-          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:10px;">
-            <input id="editWsCacheEnabled" type="checkbox" style="width:auto; margin:0;" />
-            <span>Enable Redis <code>GET</code> Response Cache (saves free-tier DB/API quota!)</span>
-          </label>
-          <div class="grid grid-2" style="gap: 10px;">
-            <div>
+
+        <div class="bento-grid">
+          <!-- Card 1: Access & Guardrails -->
+          <div class="bento-card">
+            <h4>Access &amp; Guardrails</h4>
+            <div class="grid" style="grid-template-columns: 1.7fr 1fr; gap: 10px;">
+              <div>
+                <label>Allowed Frontend Origins</label>
+                <input id="editWsOrigins" placeholder="https://myapp.vercel.app" />
+              </div>
+              <div>
+                <label>Rate Limit (req/min)</label>
+                <input id="editWsRate" type="number" />
+              </div>
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Forward <code>Authorization</code></strong>
+                <span class="desc">Pass app JWTs when authenticating via API key (e.g. CivicLens)</span>
+              </div>
+              <label class="switch"><input id="editWsForwardAuth" type="checkbox" /><span class="slider"></span></label>
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong style="color:var(--danger-text);">Kill Switch (Maintenance Mode)</strong>
+                <span class="desc">Immediately return <code>503</code> for all gateway traffic</span>
+              </div>
+              <label class="switch danger-switch"><input id="editWsMaintenance" type="checkbox" /><span class="slider"></span></label>
+            </div>
+          </div>
+
+          <!-- Card 2: Resilience & Failover -->
+          <div class="bento-card">
+            <h4>
+              <span>Resilience &amp; Failover</span>
+              <button type="button" class="secondary small" onclick="warmUpNow()">Warm Up Now</button>
+            </h4>
+            <label>Backup Upstream URL (auto-failover when Circuit trips OPEN)</label>
+            <input id="editWsBackupUrl" placeholder="https://my-backup-backend.onrender.com" />
+            <div class="setting-row">
+              <div>
+                <strong>Keep-Alive Cold-Start Warmer</strong>
+                <span class="desc">Ping backend every 12 min to prevent free-tier sleep</span>
+              </div>
+              <label class="switch"><input id="editWsKeepAlive" type="checkbox" /><span class="slider"></span></label>
+            </div>
+            <div style="margin-top:6px;">
+              <label>Keep-Alive Health Path</label>
+              <input id="editWsKeepAlivePath" placeholder="/health" value="/health" style="margin-bottom:0;" />
+            </div>
+          </div>
+
+          <!-- Card 3: Alerts & Mini Fail2Ban -->
+          <div class="bento-card">
+            <h4>
+              <span>Attack Alerts &amp; Fail2Ban</span>
+              <button type="button" class="secondary small" onclick="sendTestAlert()">Send Test Alert</button>
+            </h4>
+            <div class="grid" style="grid-template-columns: 1.8fr 1fr; gap: 10px;">
+              <div>
+                <label>Discord / Telegram Webhook (HTTPS)</label>
+                <input id="editWsAlertWebhook" placeholder="https://discord.com/api/webhooks/..." />
+              </div>
+              <div>
+                <label>Alert Threshold / 60s</label>
+                <input id="editWsAlertThreshold" type="number" min="2" max="1000" value="10" />
+              </div>
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Mini Fail2Ban (Auto IP Temp-Ban)</strong>
+                <span class="desc">Block abusive IPs on repeated 401/403/429 hits</span>
+              </div>
+              <label class="switch"><input id="editWsAutoBan" type="checkbox" /><span class="slider"></span></label>
+            </div>
+            <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 10px; margin-top:4px;">
+              <div><label>Ban Threshold / 60s</label><input id="editWsBanThreshold" type="number" min="3" max="1000" value="15" /></div>
+              <div><label>Ban Duration (min)</label><input id="editWsBanMinutes" type="number" min="1" max="1440" value="15" /></div>
+            </div>
+            <div style="border-top:1px solid var(--border); padding-top:8px; margin-top:2px;">
+              <label style="margin-bottom:2px;">Banned IPs</label>
+              <div id="bannedIpsList" class="muted" style="font-size:12px;">No banned IPs.</div>
+            </div>
+          </div>
+
+          <!-- Card 4: Edge Response Cache -->
+          <div class="bento-card">
+            <h4>
+              <span>Redis Edge Cache</span>
+              <button type="button" class="secondary small" onclick="purgeCache()">Purge Cache</button>
+            </h4>
+            <div class="setting-row">
+              <div>
+                <strong>Cache <code>GET</code> Responses in Redis</strong>
+                <span class="desc">Saves free-tier DB/API quota with <code>X-Cache: HIT/MISS</code></span>
+              </div>
+              <label class="switch"><input id="editWsCacheEnabled" type="checkbox" /><span class="slider"></span></label>
+            </div>
+            <div style="margin-top:8px;">
               <label>Cache TTL (seconds)</label>
               <input id="editWsCacheTtl" type="number" min="5" max="3600" value="30" />
             </div>
-            <div>
-              <label>Alert Threshold (blocks / 60s)</label>
-              <input id="editWsAlertThreshold" type="number" min="2" max="1000" value="10" />
+            <div class="muted" style="font-size:11.5px; line-height:1.45; margin-top:4px;">
+              Responses &le; 256 KB with status <code>200</code> are isolated per workspace, role, and caller auth header hash so private user data never leaks across users.
             </div>
-          </div>
-          <label>Attack Alert Webhook (free Discord or Telegram HTTPS URL, optional)</label>
-          <input id="editWsAlertWebhook" placeholder="https://discord.com/api/webhooks/..." />
-          <label>Backup Upstream URL (optional failover when Circuit Breaker trips OPEN)</label>
-          <input id="editWsBackupUrl" placeholder="https://my-backup-backend.onrender.com" />
-          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:10px;">
-            <input id="editWsMaintenance" type="checkbox" style="width:auto; margin:0;" />
-            <span style="color: var(--danger-text); font-weight: 600;">Kill Switch: Enable Maintenance Mode (returns 503 immediately)</span>
-          </label>
-          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:10px;">
-            <input id="editWsAutoBan" type="checkbox" style="width:auto; margin:0;" />
-            <span>Enable Mini Fail2Ban (auto-ban abusive IPs on repeated 401/403/429)</span>
-          </label>
-          <div class="grid grid-2" style="gap: 10px;">
-            <div>
-              <label>Ban Threshold (fails / 60s)</label>
-              <input id="editWsBanThreshold" type="number" min="3" max="1000" value="15" />
-            </div>
-            <div>
-              <label>Ban Duration (minutes)</label>
-              <input id="editWsBanMinutes" type="number" min="1" max="1440" value="15" />
-            </div>
-          </div>
-          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:10px;">
-            <input id="editWsKeepAlive" type="checkbox" style="width:auto; margin:0;" />
-            <span>Keep-Alive Warmer (ping free-tier backend every 12 min to avoid cold starts)</span>
-          </label>
-          <label>Keep-Alive Health Path</label>
-          <input id="editWsKeepAlivePath" placeholder="/health" value="/health" />
-          <div class="row" style="margin-top: 4px;">
-            <button onclick="updateWorkspace()">Save Settings</button>
-            <button type="button" class="secondary small" onclick="purgeCache()">Purge Cache</button>
-            <button type="button" class="secondary small" onclick="sendTestAlert()">Send Test Alert</button>
-            <button type="button" class="secondary small" onclick="warmUpNow()">Warm Up Now</button>
-          </div>
-          <div class="row" style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); justify-content: space-between;">
-            <span class="muted">Circuit Breaker: <span id="cbStateBadge" class="pill-allow">CLOSED</span> <span id="cbFailuresText" class="muted"></span></span>
-            <button type="button" class="secondary small" onclick="resetBreaker()">Reset Breaker</button>
-          </div>
-          <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border);">
-            <label>Banned IPs (Fail2Ban)</label>
-            <div id="bannedIpsList" class="muted">No banned IPs.</div>
           </div>
         </div>
       </div>
@@ -957,6 +1067,15 @@
         </tr>`).join("") || "<tr><td colspan='6' class='muted'>No gateway traffic recorded yet.</td></tr>";
     }
 
+    function openCreateWsModal() {
+      document.getElementById("createWsModal").classList.remove("hidden");
+    }
+
+    function closeCreateWsModal() {
+      const m = document.getElementById("createWsModal");
+      if (m) m.classList.add("hidden");
+    }
+
     async function createWorkspace() {
       try {
         closeApiKeyModal();
@@ -970,6 +1089,9 @@
           }),
         });
         activeWorkspaceId = String(ws.id);
+        document.getElementById("wsName").value = "";
+        document.getElementById("wsSlug").value = "";
+        closeCreateWsModal();
         notify("Workspace created!");
         await loadWorkspaces();
       } catch (e) { notify(e.message, true); }
@@ -1301,7 +1423,10 @@
     }
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeApiKeyModal();
+      if (e.key === "Escape") {
+        closeApiKeyModal();
+        closeCreateWsModal();
+      }
     });
 
     const SUN_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`;
@@ -1331,6 +1456,25 @@
 
     initSession();
   </script>
+
+  <!-- CREATE WORKSPACE MODAL -->
+  <div id="createWsModal" class="modal-backdrop hidden" onclick="if (event.target === this) closeCreateWsModal()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="createWsTitle">
+      <h3 id="createWsTitle" style="margin-bottom: 12px;">Create New Workspace</h3>
+      <label>Workspace Name</label>
+      <input id="wsName" placeholder="My Store Prod" />
+      <label>URL Slug (optional, lowercase &amp; hyphens)</label>
+      <input id="wsSlug" placeholder="my-store-prod" />
+      <label>Allowed Frontend Origins (comma-separated, e.g. https://myapp.vercel.app)</label>
+      <input id="wsOrigins" value="*" />
+      <label>Rate Limit (requests / minute)</label>
+      <input id="wsRate" type="number" value="60" />
+      <div class="row" style="justify-content: flex-end; margin-top: 8px;">
+        <button type="button" class="secondary" onclick="closeCreateWsModal()">Cancel</button>
+        <button type="button" onclick="createWorkspace()">Create Workspace</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ONE-TIME API KEY MODAL -->
   <div id="apiKeyModal" class="modal-backdrop hidden" onclick="if (event.target === this) closeApiKeyModal()">
