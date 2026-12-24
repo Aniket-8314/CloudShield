@@ -324,7 +324,8 @@
         <div class="tab" onclick="switchTab('tabApiKeys', this)">4. API Keys</div>
         <div class="tab" onclick="switchTab('tabIntegration', this)">5. Anti-Bypass (HMAC)</div>
         <div class="tab" onclick="switchTab('tabMembers', this)">6. Members</div>
-        <div class="tab" onclick="switchTab('tabAudit', this)">7. Audit Logs</div>
+        <div class="tab" onclick="switchTab('tabAudit', this)">7. Analytics &amp; Audit</div>
+        <div class="tab" onclick="switchTab('tabSecurity', this)">8. Security Check</div>
       </div>
 
       <!-- TAB 1: WORKSPACES -->
@@ -347,11 +348,35 @@
           <input id="editWsOrigins" placeholder="https://myapp.vercel.app" />
           <label>Rate Limit (requests / minute)</label>
           <input id="editWsRate" type="number" />
-          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:14px;">
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:10px;">
             <input id="editWsForwardAuth" type="checkbox" style="width:auto; margin:0;" />
             <span>Forward <code>Authorization</code> header to backend (for apps with their own JWT login like CivicLens)</span>
           </label>
-          <button onclick="updateWorkspace()">Save Settings</button>
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:10px;">
+            <input id="editWsCacheEnabled" type="checkbox" style="width:auto; margin:0;" />
+            <span>Enable Redis <code>GET</code> Response Cache (saves free-tier DB/API quota!)</span>
+          </label>
+          <div class="grid grid-2" style="gap: 10px;">
+            <div>
+              <label>Cache TTL (seconds)</label>
+              <input id="editWsCacheTtl" type="number" min="5" max="3600" value="30" />
+            </div>
+            <div>
+              <label>Alert Threshold (blocks / 60s)</label>
+              <input id="editWsAlertThreshold" type="number" min="2" max="1000" value="10" />
+            </div>
+          </div>
+          <label>Attack Alert Webhook (free Discord or Telegram HTTPS URL, optional)</label>
+          <input id="editWsAlertWebhook" placeholder="https://discord.com/api/webhooks/..." />
+          <div class="row" style="margin-top: 4px;">
+            <button onclick="updateWorkspace()">Save Settings</button>
+            <button type="button" class="secondary small" onclick="purgeCache()">Purge Cache</button>
+            <button type="button" class="secondary small" onclick="sendTestAlert()">Send Test Alert</button>
+          </div>
+          <div class="row" style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); justify-content: space-between;">
+            <span class="muted">Circuit Breaker: <span id="cbStateBadge" class="pill-allow">CLOSED</span> <span id="cbFailuresText" class="muted"></span></span>
+            <button type="button" class="secondary small" onclick="resetBreaker()">Reset Breaker</button>
+          </div>
         </div>
       </div>
 
@@ -467,14 +492,67 @@
 
       <!-- TAB 7: AUDIT LOGS -->
       <div id="tabAudit" class="tabPanel hidden card">
-        <div class="row" style="justify-content: space-between; margin-bottom: 12px;">
-          <h3 style="margin: 0;">Security Audit Trail</h3>
-          <button class="secondary small" onclick="loadWorkspaceDetails()">Refresh</button>
+      <!-- TAB 7: ANALYTICS & AUDIT LOGS -->
+      <div id="tabAudit" class="tabPanel hidden">
+        <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 18px;">
+          <div class="card" style="margin-bottom:0; padding:16px;"><div class="muted">Total Requests</div><div id="statTotal" style="font-size:26px; font-weight:800; color:var(--heading);">0</div></div>
+          <div class="card" style="margin-bottom:0; padding:16px;"><div class="muted">Allowed</div><div id="statAllow" style="font-size:26px; font-weight:800; color:var(--allow-text);">0</div></div>
+          <div class="card" style="margin-bottom:0; padding:16px;"><div class="muted">Blocked (401/403)</div><div id="statDeny" style="font-size:26px; font-weight:800; color:var(--deny-text);">0</div></div>
+          <div class="card" style="margin-bottom:0; padding:16px;"><div class="muted">Rate-Limited (429)</div><div id="statRate" style="font-size:26px; font-weight:800; color:#f59e0b;">0</div></div>
+          <div class="card" style="margin-bottom:0; padding:16px;"><div class="muted">Cache Hits</div><div id="statCache" style="font-size:26px; font-weight:800; color:var(--accent-2);">0</div></div>
         </div>
-        <table>
-          <thead><tr><th>Decision</th><th>Action</th><th>Resource</th><th>Request ID</th><th>Reason</th><th>Timestamp</th></tr></thead>
-          <tbody id="auditBody"></tbody>
-        </table>
+        <div class="grid grid-2">
+          <div class="card">
+            <h3>12-Hour Traffic Trend (UTC)</h3>
+            <div id="trafficChart" style="display:flex; align-items:flex-end; gap:6px; height:140px; padding:10px 4px 4px;"></div>
+            <div class="row" style="margin-top:8px; font-size:11px;">
+              <span class="pill-allow">Allow</span>
+              <span class="pill-deny">Deny</span>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Top Requested Routes</h3>
+            <table>
+              <thead><tr><th>Resource</th><th>Allow</th><th>Deny</th><th>Total</th></tr></thead>
+              <tbody id="topResourcesBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="row" style="justify-content: space-between; margin-bottom: 12px;">
+            <h3 style="margin: 0;">Security Audit Trail</h3>
+            <button class="secondary small" onclick="loadWorkspaceDetails()">Refresh</button>
+          </div>
+          <div style="overflow-x: auto;">
+            <table>
+              <thead><tr><th>Decision</th><th>Action</th><th>Resource</th><th>Request ID</th><th>Reason</th><th>Timestamp</th></tr></thead>
+              <tbody id="auditBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 8: SECURITY POSTURE CHECK -->
+      <div id="tabSecurity" class="tabPanel hidden card">
+        <div class="row" style="justify-content: space-between; margin-bottom: 14px;">
+          <div>
+            <h3 style="margin: 0;">Live Security Posture Check</h3>
+            <p class="muted" style="margin: 4px 0 0;">Probes your backend directly (unsigned) and checks HTTPS, CORS, policies, API key expiry, and rate limits.</p>
+          </div>
+          <button id="runSecCheckBtn" onclick="runSecurityCheck()">Run Security Check</button>
+        </div>
+        <div id="secScoreBox" class="hidden card" style="background: var(--panel-2); margin-bottom: 16px;">
+          <div class="row" style="justify-content: space-between;">
+            <div>
+              <div class="muted">Security Posture Score</div>
+              <div id="secScoreVal" style="font-size: 32px; font-weight: 800; color: var(--heading);">—</div>
+            </div>
+            <div id="secGradeBadge" class="pill-allow" style="font-size: 20px; padding: 8px 18px;">—</div>
+          </div>
+        </div>
+        <div id="secChecksBody" class="grid" style="gap: 10px;">
+          <p class="muted">Click <strong>Run Security Check</strong> to audit this workspace live.</p>
+        </div>
       </div>
     </div>
   </div>
@@ -611,21 +689,27 @@
         document.getElementById("editWsOrigins").value = ws.allowed_origins || "*";
         document.getElementById("editWsRate").value = ws.rate_limit_per_minute;
         document.getElementById("editWsForwardAuth").checked = Boolean(ws.forward_authorization);
+        document.getElementById("editWsCacheEnabled").checked = Boolean(ws.cache_enabled);
+        document.getElementById("editWsCacheTtl").value = ws.cache_ttl_seconds || 30;
+        document.getElementById("editWsAlertWebhook").value = ws.alert_webhook_url || "";
+        document.getElementById("editWsAlertThreshold").value = ws.alert_threshold || 10;
       }
       try {
-        const [upstreams, policies, keys, members, audit, integ] = await Promise.all([
+        const [upstreams, policies, keys, members, audit, integ, analytics] = await Promise.all([
           api(`/workspaces/${activeWorkspaceId}/upstreams`),
           api(`/workspaces/${activeWorkspaceId}/policies`),
           api(`/workspaces/${activeWorkspaceId}/api-keys`),
           api(`/workspaces/${activeWorkspaceId}/members`),
           api(`/workspaces/${activeWorkspaceId}/audit-logs`),
           api(`/workspaces/${activeWorkspaceId}/integration`),
+          api(`/workspaces/${activeWorkspaceId}/analytics`),
         ]);
         renderUpstreams(upstreams);
         renderPolicies(policies);
         renderKeys(keys);
         renderMembers(members);
         renderAudit(audit);
+        renderAnalytics(analytics);
         document.getElementById("signingSecretBox").textContent = integ.signing_secret;
         document.getElementById("expressSnippet").textContent = integ.express_middleware;
         document.getElementById("fastapiSnippet").textContent = integ.fastapi_middleware;
@@ -707,6 +791,98 @@
       } catch (e) { notify(e.message, true); }
     }
 
+    function renderAnalytics(a) {
+      document.getElementById("statTotal").textContent = a.total_requests;
+      document.getElementById("statAllow").textContent = a.allowed;
+      document.getElementById("statDeny").textContent = a.denied;
+      document.getElementById("statRate").textContent = a.rate_limited;
+      document.getElementById("statCache").textContent = a.cache_hits;
+
+      const cb = a.circuit_breaker || { state: "CLOSED", failures: 0, threshold: 5 };
+      const cbBadge = document.getElementById("cbStateBadge");
+      cbBadge.textContent = cb.state;
+      cbBadge.className = cb.state === "CLOSED" ? "pill-allow" : "pill-deny";
+      document.getElementById("cbFailuresText").textContent = `(${cb.failures}/${cb.threshold} failures)`;
+
+      const chart = document.getElementById("trafficChart");
+      const trend = a.hourly_trend || [];
+      const maxVal = Math.max(1, ...trend.map((b) => b.allow + b.deny));
+      chart.innerHTML = trend.map((b) => {
+        const allowH = Math.round((b.allow / maxVal) * 100);
+        const denyH = Math.round((b.deny / maxVal) * 100);
+        return `
+          <div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%;" title="${b.label} — Allow: ${b.allow}, Deny: ${b.deny}">
+            <div style="width:100%; max-width:22px; display:flex; flex-direction:column; justify-content:flex-end; height:100px; gap:1px;">
+              ${denyH ? `<div style="height:${denyH}%; background:#ef4444; border-radius:4px 4px 0 0;"></div>` : ""}
+              ${allowH ? `<div style="height:${allowH}%; background:#22c55e; border-radius:${denyH ? '0 0 4px 4px' : '4px'};"></div>` : ""}
+              ${!allowH && !denyH ? `<div style="height:2px; background:var(--border); border-radius:2px;"></div>` : ""}
+            </div>
+            <span style="font-size:9px; color:var(--muted); margin-top:6px;">${b.label.slice(0,2)}</span>
+          </div>`;
+      }).join("");
+
+      document.getElementById("topResourcesBody").innerHTML = (a.top_resources || []).map((r) => `
+        <tr>
+          <td><code>${r.resource}</code></td>
+          <td>${r.allow}</td>
+          <td>${r.deny}</td>
+          <td><strong>${r.total}</strong></td>
+        </tr>`).join("") || "<tr><td colspan='4' class='muted'>No traffic yet.</td></tr>";
+    }
+
+    async function purgeCache() {
+      try {
+        const res = await api(`/workspaces/${activeWorkspaceId}/cache/purge`, { method: "POST" });
+        notify(`Cleared ${res.cleared_entries} cached response(s)`);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function resetBreaker() {
+      try {
+        await api(`/workspaces/${activeWorkspaceId}/circuit-breaker/reset`, { method: "POST" });
+        notify("Circuit breaker reset to CLOSED");
+        await loadWorkspaceDetails();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function sendTestAlert() {
+      try {
+        const res = await api(`/workspaces/${activeWorkspaceId}/alerts/test`, { method: "POST" });
+        notify(`Test alert sent: ${res.detail}`);
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function runSecurityCheck() {
+      const btn = document.getElementById("runSecCheckBtn");
+      btn.disabled = true;
+      btn.textContent = "Scanning...";
+      try {
+        const res = await api(`/workspaces/${activeWorkspaceId}/security-check`);
+        document.getElementById("secScoreBox").classList.remove("hidden");
+        document.getElementById("secScoreVal").textContent = `${res.score} / ${res.max_score}`;
+        const badge = document.getElementById("secGradeBadge");
+        badge.textContent = `Grade ${res.grade}`;
+        badge.className = res.score >= 75 ? "pill-allow" : "pill-deny";
+        document.getElementById("secChecksBody").innerHTML = res.checks.map((c) => {
+          const pillCls = c.status === "pass" ? "pill-allow" : "pill-deny";
+          const label = c.status.toUpperCase();
+          return `
+            <div class="card" style="margin-bottom:0; padding:14px; background:var(--panel-2);">
+              <div class="row" style="justify-content:space-between; margin-bottom:4px;">
+                <strong>${c.name}</strong>
+                <span class="${pillCls}">${label} · ${c.points}/${c.max_points}</span>
+              </div>
+              <div class="muted">${c.detail}</div>
+              ${c.fix ? `<div style="font-size:12px; margin-top:6px; color:var(--accent-2);">Fix: ${c.fix}</div>` : ""}
+            </div>`;
+        }).join("");
+      } catch (e) { notify(e.message, true); }
+      finally {
+        btn.disabled = false;
+        btn.textContent = "Run Security Check";
+      }
+    }
+
     async function updateWorkspace() {
       try {
         await api(`/workspaces/${activeWorkspaceId}`, {
@@ -715,6 +891,10 @@
             allowed_origins: document.getElementById("editWsOrigins").value.trim(),
             rate_limit_per_minute: Number(document.getElementById("editWsRate").value || 60),
             forward_authorization: document.getElementById("editWsForwardAuth").checked,
+            cache_enabled: document.getElementById("editWsCacheEnabled").checked,
+            cache_ttl_seconds: Number(document.getElementById("editWsCacheTtl").value || 30),
+            alert_webhook_url: document.getElementById("editWsAlertWebhook").value.trim(),
+            alert_threshold: Number(document.getElementById("editWsAlertThreshold").value || 10),
           }),
         });
         notify("Workspace settings updated");

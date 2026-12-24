@@ -29,6 +29,10 @@ from app.schemas.workspace import (
     WorkspaceUpdate,
     WorkspaceUpstreamCreate,
 )
+from app.services.alerts import send_webhook_alert, validate_webhook_url
+from app.services.circuit_breaker import get_circuit_status, reset_circuit
+from app.services.response_cache import purge_workspace_cache
+from app.services.security_check import run_workspace_security_check
 from app.services.signing import generate_api_key
 from app.services.upstream_manager import validate_upstream_url
 
@@ -56,6 +60,10 @@ def _workspace_to_read(ws: Workspace) -> WorkspaceRead:
         allowed_origins=ws.allowed_origins,
         rate_limit_per_minute=ws.rate_limit_per_minute,
         forward_authorization=bool(ws.forward_authorization),
+        cache_enabled=bool(ws.cache_enabled),
+        cache_ttl_seconds=ws.cache_ttl_seconds or 30,
+        alert_webhook_url=ws.alert_webhook_url,
+        alert_threshold=ws.alert_threshold or 10,
         gateway_path=f"/g/{ws.slug or ws.id}",
         created_at=ws.created_at,
     )
@@ -74,6 +82,10 @@ def create_workspace(
             detail="Workspace name already exists",
         )
 
+    webhook = (payload.alert_webhook_url or "").strip() or None
+    if webhook:
+        validate_webhook_url(webhook)
+
     slug = payload.slug or _slugify(payload.name)
     if db.query(Workspace).filter(Workspace.slug == slug).first():
         slug = f"{slug}-{secrets.token_hex(2)}"
@@ -85,6 +97,10 @@ def create_workspace(
         allowed_origins=_normalize_origins(payload.allowed_origins),
         rate_limit_per_minute=payload.rate_limit_per_minute,
         forward_authorization=payload.forward_authorization,
+        cache_enabled=payload.cache_enabled,
+        cache_ttl_seconds=payload.cache_ttl_seconds,
+        alert_webhook_url=webhook,
+        alert_threshold=payload.alert_threshold,
         signing_secret=f"whsec_{secrets.token_hex(24)}",
     )
     db.add(ws)
@@ -142,6 +158,17 @@ def update_workspace(
         workspace.rate_limit_per_minute = payload.rate_limit_per_minute
     if payload.forward_authorization is not None:
         workspace.forward_authorization = payload.forward_authorization
+    if payload.cache_enabled is not None:
+        workspace.cache_enabled = payload.cache_enabled
+    if payload.cache_ttl_seconds is not None:
+        workspace.cache_ttl_seconds = payload.cache_ttl_seconds
+    if payload.alert_webhook_url is not None:
+        cleaned_hook = payload.alert_webhook_url.strip() or None
+        if cleaned_hook:
+            validate_webhook_url(cleaned_hook)
+        workspace.alert_webhook_url = cleaned_hook
+    if payload.alert_threshold is not None:
+        workspace.alert_threshold = payload.alert_threshold
     db.commit()
     db.refresh(workspace)
     return _workspace_to_read(workspace)
@@ -593,3 +620,123 @@ async def verify_cloudshield(request: Request, call_next):
         "express_middleware": express_snippet,
         "fastapi_middleware": fastapi_snippet,
     }
+
+
+# ---------- Security Posture Check, Analytics, Circuit Breaker, Cache & Alerts ----------
+
+@router.get("/{workspace_id}/security-check")
+async def check_workspace_security(
+    ctx=Depends(require_workspace_admin),
+    db: Session = Depends(get_db),
+):
+    _, workspace, _ = ctx
+    return await run_workspace_security_check(db, workspace)
+
+
+@router.get("/{workspace_id}/analytics")
+def get_workspace_analytics(
+    ctx=Depends(require_workspace_admin),
+    db: Session = Depends(get_db),
+):
+    _, workspace, _ = ctx
+    logs = (
+        db.query(AuditLog)
+        .filter(AuditLog.workspace_id == workspace.id)
+        .order_by(AuditLog.timestamp.desc())
+        .limit(500)
+        .all()
+    )
+    total = len(logs)
+    allowed = sum(1 for l in logs if l.decision == "ALLOW")
+    denied = sum(1 for l in logs if l.decision == "DENY")
+    rate_limited = sum(1 for l in logs if l.reason == "rate_limit_exceeded")
+    cache_hits = sum(1 for l in logs if (l.reason or "").startswith("cache_hit"))
+
+    resource_counts: dict[str, dict[str, int]] = {}
+    for l in logs:
+        bucket = resource_counts.setdefault(l.resource, {"allow": 0, "deny": 0, "total": 0})
+        bucket["total"] += 1
+        if l.decision == "ALLOW":
+            bucket["allow"] += 1
+        else:
+            bucket["deny"] += 1
+
+    top_resources = sorted(
+        [{"resource": res, **counts} for res, counts in resource_counts.items()],
+        key=lambda x: x["total"],
+        reverse=True,
+    )[:6]
+
+    # Simple 12-hour traffic trend buckets (UTC)
+    now = datetime.now(timezone.utc)
+    buckets = []
+    for i in range(11, -1, -1):
+        slot_start = (now - timedelta(hours=i)).replace(minute=0, second=0, microsecond=0)
+        slot_end = slot_start + timedelta(hours=1)
+        a_cnt = 0
+        d_cnt = 0
+        for l in logs:
+            ts = l.timestamp
+            if ts is None:
+                continue
+            if ts.tzinfo is None:
+                ts = ts.replace(tzinfo=timezone.utc)
+            if slot_start <= ts < slot_end:
+                if l.decision == "ALLOW":
+                    a_cnt += 1
+                else:
+                    d_cnt += 1
+        buckets.append(
+            {
+                "label": slot_start.strftime("%H:00"),
+                "allow": a_cnt,
+                "deny": d_cnt,
+            }
+        )
+
+    return {
+        "total_requests": total,
+        "allowed": allowed,
+        "denied": denied,
+        "rate_limited": rate_limited,
+        "cache_hits": cache_hits,
+        "allow_rate_pct": round((allowed / total) * 100, 1) if total else 0.0,
+        "top_resources": top_resources,
+        "hourly_trend": buckets,
+        "circuit_breaker": get_circuit_status(workspace.id),
+    }
+
+
+@router.get("/{workspace_id}/circuit-breaker")
+def get_workspace_circuit_breaker(ctx=Depends(require_workspace_admin)):
+    _, workspace, _ = ctx
+    return get_circuit_status(workspace.id)
+
+
+@router.post("/{workspace_id}/circuit-breaker/reset")
+def reset_workspace_circuit_breaker(ctx=Depends(require_workspace_admin)):
+    _, workspace, _ = ctx
+    return reset_circuit(workspace.id)
+
+
+@router.post("/{workspace_id}/cache/purge")
+def purge_cache_endpoint(ctx=Depends(require_workspace_admin)):
+    _, workspace, _ = ctx
+    cleared = purge_workspace_cache(workspace.id)
+    return {"workspace_id": workspace.id, "cleared_entries": cleared}
+
+
+@router.post("/{workspace_id}/alerts/test")
+async def test_workspace_alert(ctx=Depends(require_workspace_admin)):
+    _, workspace, _ = ctx
+    if not workspace.alert_webhook_url:
+        raise HTTPException(
+            status_code=400, detail="Configure an alert webhook URL in Tab 1 first"
+        )
+    ok, detail = await send_webhook_alert(
+        workspace.alert_webhook_url,
+        f"🛡️ **CloudShield Test Alert** — alerts are working for workspace `{workspace.name}` (`{workspace.slug or workspace.id}`)!",
+    )
+    if not ok:
+        raise HTTPException(status_code=400, detail=detail)
+    return {"status": "sent", "detail": detail}

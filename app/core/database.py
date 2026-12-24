@@ -38,6 +38,10 @@ def ensure_schema(bind_engine=engine):
             ("signing_secret", "VARCHAR NOT NULL DEFAULT ''"),
             ("rate_limit_per_minute", "INTEGER NOT NULL DEFAULT 60"),
             ("forward_authorization", "BOOLEAN NOT NULL DEFAULT FALSE"),
+            ("cache_enabled", "BOOLEAN NOT NULL DEFAULT FALSE"),
+            ("cache_ttl_seconds", "INTEGER NOT NULL DEFAULT 30"),
+            ("alert_webhook_url", "VARCHAR"),
+            ("alert_threshold", "INTEGER NOT NULL DEFAULT 10"),
         ],
         "policies": [
             ("workspace_id", "INTEGER"),

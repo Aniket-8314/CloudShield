@@ -12,6 +12,12 @@ class WorkspaceCreate(BaseModel):
         False,
         description="Forward inbound Authorization header to upstream (for backends with their own JWT login)",
     )
+    cache_enabled: bool = Field(False, description="Enable Redis GET response caching")
+    cache_ttl_seconds: int = Field(30, ge=5, le=3600)
+    alert_webhook_url: Optional[str] = Field(
+        None, description="Discord or Telegram HTTPS webhook URL for attack alerts"
+    )
+    alert_threshold: int = Field(10, ge=2, le=1000)
 
 
 class WorkspaceUpdate(BaseModel):
@@ -19,6 +25,10 @@ class WorkspaceUpdate(BaseModel):
     allowed_origins: Optional[str] = None
     rate_limit_per_minute: Optional[int] = Field(None, ge=1, le=100000)
     forward_authorization: Optional[bool] = None
+    cache_enabled: Optional[bool] = None
+    cache_ttl_seconds: Optional[int] = Field(None, ge=5, le=3600)
+    alert_webhook_url: Optional[str] = None
+    alert_threshold: Optional[int] = Field(None, ge=2, le=1000)
 
 
 class WorkspaceRead(BaseModel):
@@ -31,6 +41,10 @@ class WorkspaceRead(BaseModel):
     allowed_origins: Optional[str] = "*"
     rate_limit_per_minute: int
     forward_authorization: bool = False
+    cache_enabled: bool = False
+    cache_ttl_seconds: int = 30
+    alert_webhook_url: Optional[str] = None
+    alert_threshold: int = 10
     gateway_path: Optional[str] = None
     created_at: datetime
 

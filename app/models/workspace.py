@@ -29,6 +29,10 @@ class Workspace(Base):
     )
     rate_limit_per_minute = Column(Integer, nullable=False, default=60)
     forward_authorization = Column(Boolean, nullable=False, default=False)
+    cache_enabled = Column(Boolean, nullable=False, default=False)
+    cache_ttl_seconds = Column(Integer, nullable=False, default=30)
+    alert_webhook_url = Column(String, nullable=True)
+    alert_threshold = Column(Integer, nullable=False, default=10)
     created_at = Column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

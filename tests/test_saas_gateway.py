@@ -219,13 +219,15 @@ def test_self_serve_workspace_api_key_wildcard_policy_and_hmac_proxy(client, db_
     revoked_resp = client.get("/g/acme-shop/api/orders", headers={"X-API-Key": raw_key})
     assert revoked_resp.status_code == 401
 
-    # 10. Workspace-scoped audit logs contain both ALLOW and DENY entries
+    # 10. Workspace-scoped audit logs contain ALLOW, policy DENY, and revoked-key DENY entries
     logs_resp = client.get(f"/workspaces/{ws_id}/audit-logs", headers=headers)
     assert logs_resp.status_code == 200
     logs = logs_resp.json()
-    assert len(logs) == 2
+    assert len(logs) == 3
     decisions = {entry["decision"] for entry in logs}
+    reasons = {entry["reason"] for entry in logs}
     assert decisions == {"ALLOW", "DENY"}
+    assert "auth_failed" in reasons
 
 
 def test_production_rejects_plain_http_upstream(client, db_session, monkeypatch):
