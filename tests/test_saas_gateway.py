@@ -151,12 +151,21 @@ def test_self_serve_workspace_api_key_wildcard_policy_and_hmac_proxy(client, db_
 
     captured = {}
 
-    async def fake_forward(method, upstream_url, path, request, extra_headers=None, query_string=""):
+    async def fake_forward(
+        method,
+        upstream_url,
+        path,
+        request,
+        extra_headers=None,
+        query_string="",
+        forward_authorization=False,
+    ):
         captured["method"] = method
         captured["upstream_url"] = upstream_url
         captured["path"] = path
         captured["extra_headers"] = extra_headers
         captured["query_string"] = query_string
+        captured["forward_authorization"] = forward_authorization
         return mock_upstream_resp
 
     with (

@@ -48,10 +48,14 @@ async def forward_request(
     request: Request,
     extra_headers: Optional[Dict[str, str]] = None,
     query_string: str = "",
+    forward_authorization: bool = False,
 ) -> httpx.Response:
     """Forward request to *upstream_url* preserving path and optional query string.
 
     - Inbound headers are sanitized via ``SAFE_HEADERS`` allowlist.
+    - When ``forward_authorization=True``, the inbound ``Authorization`` header
+      is passed through so backends with their own JWT login continue working
+      when callers authenticate to CloudShield via ``X-API-Key``.
     - Optional ``extra_headers`` (such as CloudShield HMAC origin-verification headers)
       are added after sanitization.
     - Enforces response size limits and validates ``Location`` headers to block
@@ -63,6 +67,10 @@ async def forward_request(
         url = f"{url}?{query_string}"
 
     out_headers = _sanitize_headers(request.headers)
+    if forward_authorization:
+        auth_val = request.headers.get("authorization")
+        if auth_val:
+            out_headers["Authorization"] = auth_val
     if extra_headers:
         out_headers.update(extra_headers)
 
@@ -72,13 +80,24 @@ async def forward_request(
     )
 
     body = await request.body()
-    async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
-        response = await client.request(
-            method=method,
-            url=url,
-            headers=out_headers,
-            content=body if body else None,
-        )
+    try:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+            response = await client.request(
+                method=method,
+                url=url,
+                headers=out_headers,
+                content=body if body else None,
+            )
+    except httpx.TimeoutException as exc:
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="Upstream backend timed out",
+        ) from exc
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Upstream backend unreachable: {type(exc).__name__}",
+        ) from exc
 
     # Redirect validation
     if response.is_redirect:

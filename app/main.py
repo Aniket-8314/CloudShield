@@ -78,10 +78,10 @@ class ControlPlaneCORSMiddleware:
 
 
 # Register middlewares – Starlette wraps in reverse order, so outer layers go last
-app.add_middleware(RequestIdMiddleware)
 app.add_middleware(SizeLimitMiddleware)
 app.add_middleware(ErrorHandlerMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(RequestIdMiddleware)
 
 cors_origins = [
     o.strip() for o in settings.CORS_ALLOW_ORIGINS.split(",") if o.strip()

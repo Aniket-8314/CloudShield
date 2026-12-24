@@ -31,6 +31,7 @@ def ensure_schema(bind_engine=engine):
             ("allowed_origins", "VARCHAR DEFAULT '*'"),
             ("signing_secret", "VARCHAR NOT NULL DEFAULT ''"),
             ("rate_limit_per_minute", "INTEGER NOT NULL DEFAULT 60"),
+            ("forward_authorization", "BOOLEAN NOT NULL DEFAULT 0"),
         ],
         "policies": [
             ("workspace_id", "INTEGER"),

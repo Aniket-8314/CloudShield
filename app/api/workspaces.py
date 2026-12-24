@@ -40,6 +40,13 @@ def _slugify(name: str) -> str:
     return slug or f"ws-{secrets.token_hex(3)}"
 
 
+def _normalize_origins(raw: str | None) -> str:
+    if not raw or not raw.strip():
+        return "*"
+    cleaned = [item.strip().rstrip("/") for item in raw.split(",") if item.strip()]
+    return ",".join(cleaned) or "*"
+
+
 def _workspace_to_read(ws: Workspace) -> WorkspaceRead:
     return WorkspaceRead(
         id=ws.id,
@@ -48,6 +55,7 @@ def _workspace_to_read(ws: Workspace) -> WorkspaceRead:
         owner_id=ws.owner_id,
         allowed_origins=ws.allowed_origins,
         rate_limit_per_minute=ws.rate_limit_per_minute,
+        forward_authorization=bool(ws.forward_authorization),
         gateway_path=f"/g/{ws.slug or ws.id}",
         created_at=ws.created_at,
     )
@@ -74,8 +82,9 @@ def create_workspace(
         name=payload.name,
         slug=slug,
         owner_id=current_user.id,
-        allowed_origins=payload.allowed_origins.strip() or "*",
+        allowed_origins=_normalize_origins(payload.allowed_origins),
         rate_limit_per_minute=payload.rate_limit_per_minute,
+        forward_authorization=payload.forward_authorization,
         signing_secret=f"whsec_{secrets.token_hex(24)}",
     )
     db.add(ws)
@@ -128,9 +137,11 @@ def update_workspace(
     if payload.name is not None:
         workspace.name = payload.name
     if payload.allowed_origins is not None:
-        workspace.allowed_origins = payload.allowed_origins.strip() or "*"
+        workspace.allowed_origins = _normalize_origins(payload.allowed_origins)
     if payload.rate_limit_per_minute is not None:
         workspace.rate_limit_per_minute = payload.rate_limit_per_minute
+    if payload.forward_authorization is not None:
+        workspace.forward_authorization = payload.forward_authorization
     db.commit()
     db.refresh(workspace)
     return _workspace_to_read(workspace)

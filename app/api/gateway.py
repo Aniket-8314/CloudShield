@@ -26,16 +26,17 @@ saas_router = APIRouter(prefix="/g", tags=["SaaS Gateway"])
 def _parse_allowed_origins(raw: str | None) -> list[str]:
     if not raw or not raw.strip():
         return ["*"]
-    return [item.strip() for item in raw.split(",") if item.strip()]
+    return [item.strip().rstrip("/") for item in raw.split(",") if item.strip()]
 
 
 def _resolve_cors_origin(request: Request, workspace: Workspace) -> str | None:
     origin = request.headers.get("origin")
+    origin_clean = origin.rstrip("/") if origin else None
     allowed = _parse_allowed_origins(workspace.allowed_origins)
     if "*" in allowed:
         return origin or "*"
-    if origin and origin in allowed:
-        return origin
+    if origin_clean and origin_clean in allowed:
+        return origin_clean
     return None
 
 
@@ -232,6 +233,11 @@ async def saas_gateway_proxy(
         "X-CloudShield-Workspace": workspace.slug or str(workspace.id),
     }
 
+    # Only forward inbound Authorization header when the workspace explicitly opted in
+    # AND the caller authenticated to CloudShield with X-API-Key (keeps gateway JWT private).
+    should_forward_auth = bool(
+        workspace.forward_authorization and principal.auth_type == "api_key"
+    )
     upstream_resp = await forward_request(
         method=request.method,
         upstream_url=upstream.url,
@@ -239,6 +245,7 @@ async def saas_gateway_proxy(
         request=request,
         extra_headers=extra_headers,
         query_string=request.url.query,
+        forward_authorization=should_forward_auth,
     )
 
     resp_headers: dict[str, str] = {}

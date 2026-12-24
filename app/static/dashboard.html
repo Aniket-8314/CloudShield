@@ -195,6 +195,10 @@
           <input id="editWsOrigins" placeholder="https://myapp.vercel.app" />
           <label>Rate Limit (requests / minute)</label>
           <input id="editWsRate" type="number" />
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:14px;">
+            <input id="editWsForwardAuth" type="checkbox" style="width:auto; margin:0;" />
+            <span>Forward <code>Authorization</code> header to backend (for apps with their own JWT login like CivicLens)</span>
+          </label>
           <button onclick="updateWorkspace()">Save Settings</button>
         </div>
       </div>
@@ -436,6 +440,7 @@
         document.getElementById("gatewayUrlBox").textContent = window.location.origin + ws.gateway_path;
         document.getElementById("editWsOrigins").value = ws.allowed_origins || "*";
         document.getElementById("editWsRate").value = ws.rate_limit_per_minute;
+        document.getElementById("editWsForwardAuth").checked = Boolean(ws.forward_authorization);
       }
       try {
         const [upstreams, policies, keys, members, audit, integ] = await Promise.all([
@@ -538,6 +543,7 @@
           body: JSON.stringify({
             allowed_origins: document.getElementById("editWsOrigins").value.trim(),
             rate_limit_per_minute: Number(document.getElementById("editWsRate").value || 60),
+            forward_authorization: document.getElementById("editWsForwardAuth").checked,
           }),
         });
         notify("Workspace settings updated");

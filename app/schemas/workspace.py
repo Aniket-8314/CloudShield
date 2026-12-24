@@ -8,12 +8,17 @@ class WorkspaceCreate(BaseModel):
     slug: Optional[str] = Field(None, min_length=2, max_length=64, pattern=r"^[a-z0-9-]+$")
     allowed_origins: str = Field("*", description="Comma-separated CORS origins or '*'")
     rate_limit_per_minute: int = Field(60, ge=1, le=100000)
+    forward_authorization: bool = Field(
+        False,
+        description="Forward inbound Authorization header to upstream (for backends with their own JWT login)",
+    )
 
 
 class WorkspaceUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=2, max_length=64)
     allowed_origins: Optional[str] = None
     rate_limit_per_minute: Optional[int] = Field(None, ge=1, le=100000)
+    forward_authorization: Optional[bool] = None
 
 
 class WorkspaceRead(BaseModel):
@@ -25,6 +30,7 @@ class WorkspaceRead(BaseModel):
     owner_id: Optional[int] = None
     allowed_origins: Optional[str] = "*"
     rate_limit_per_minute: int
+    forward_authorization: bool = False
     gateway_path: Optional[str] = None
     created_at: datetime
 

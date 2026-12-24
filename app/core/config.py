@@ -35,13 +35,13 @@ class Settings(BaseSettings):
         5, description="HTTPX connect timeout"
     )
     PROXY_READ_TIMEOUT_SECONDS: PositiveInt = Field(
-        15, description="HTTPX read timeout"
+        60, description="HTTPX read timeout (handles Render free-tier cold starts)"
     )
     MAX_REQUEST_BODY_BYTES: PositiveInt = Field(
-        2 * 1024 * 1024, description="Maximum request body size (2 MiB)"
+        6 * 1024 * 1024, description="Maximum request body size (6 MiB)"
     )
     MAX_RESPONSE_BODY_BYTES: PositiveInt = Field(
-        5 * 1024 * 1024, description="Maximum response body size (5 MiB)"
+        6 * 1024 * 1024, description="Maximum response body size (6 MiB)"
     )
     DEFAULT_WORKSPACE_RATE_LIMIT: PositiveInt = Field(
         60, description="Default per-minute rate limit for new workspaces"
