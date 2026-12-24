@@ -54,11 +54,12 @@ app = FastAPI(
 async def validate_dev_upstream():
     import asyncio
     import sys
-    if (
-        os.getenv("ENV", "development").lower() == "production"
-        and settings.DEV_ALLOW_LOCAL_UPSTREAM
-    ):
+    from app.core.security import SECRET_KEY
+    env_name = os.getenv("ENV", "development").lower()
+    if env_name == "production" and settings.DEV_ALLOW_LOCAL_UPSTREAM:
         raise RuntimeError("DEV_ALLOW_LOCAL_UPSTREAM cannot be true in production mode")
+    if env_name == "production" and SECRET_KEY == "development-secret":
+        raise RuntimeError("SECRET_KEY must be set to a strong secret in production mode")
     if "pytest" not in sys.modules and os.getenv("DISABLE_KEEP_ALIVE") != "1":
         asyncio.create_task(keep_alive_loop())
 

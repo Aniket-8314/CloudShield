@@ -43,6 +43,8 @@ def get_logs(current_user: User = Depends(get_current_user), db=Depends(get_db))
 @router.get("/debug/count")
 def debug_count(current_user: User = Depends(get_current_user), db=Depends(get_db)):
 
+    require_admin(current_user)
+
     count = db.query(AuditLog).count()
 
     return {"audit_log_count": count}

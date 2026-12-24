@@ -35,6 +35,7 @@ class WorkspaceUpdate(BaseModel):
     cache_enabled: Optional[bool] = None
     cache_ttl_seconds: Optional[int] = Field(None, ge=5, le=3600)
     alert_webhook_url: Optional[str] = None
+    clear_alert_webhook: bool = False
     alert_threshold: Optional[int] = Field(None, ge=2, le=1000)
     maintenance_mode: Optional[bool] = None
     auto_ban_enabled: Optional[bool] = None
@@ -58,6 +59,7 @@ class WorkspaceRead(BaseModel):
     cache_enabled: bool = False
     cache_ttl_seconds: int = 30
     alert_webhook_url: Optional[str] = None
+    has_alert_webhook: bool = False
     alert_threshold: int = 10
     maintenance_mode: bool = False
     auto_ban_enabled: bool = False

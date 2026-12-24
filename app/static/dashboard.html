@@ -848,6 +848,16 @@
     let activeWorkspaceId = localStorage.getItem("cs_ws_id") || "";
     let workspaces = [];
 
+    function esc(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      }[ch]));
+    }
+
     function notify(msg, isErr = false) {
       const el = document.getElementById("toast");
       el.textContent = msg;
@@ -1016,57 +1026,57 @@
     function renderUpstreams(items) {
       document.getElementById("upstreamsBody").innerHTML = items.map(u => `
         <tr>
-          <td>${u.id}</td>
-          <td><code>${u.url}</code></td>
+          <td>${esc(u.id)}</td>
+          <td><code>${esc(u.url)}</code></td>
           <td>${u.is_active ? "<span class='pill-allow'>ACTIVE</span>" : "<span class='pill-deny'>INACTIVE</span>"}</td>
-          <td>${u.is_active ? `<button class='danger small' onclick='deleteUpstream(${u.id})'>Disable</button>` : "—"}</td>
+          <td>${u.is_active ? `<button class='danger small' onclick='deleteUpstream(${Number(u.id)})'>Disable</button>` : "—"}</td>
         </tr>`).join("") || "<tr><td colspan='4' class='muted'>No backend configured yet.</td></tr>";
     }
 
     function renderPolicies(items) {
       document.getElementById("policiesBody").innerHTML = items.map(p => `
         <tr>
-          <td>${p.priority}</td>
-          <td>${p.name}</td>
-          <td><code>${p.role}</code></td>
-          <td>${p.action}</td>
-          <td><code>${p.resource}</code></td>
-          <td><span class="${p.effect === 'ALLOW' ? 'pill-allow' : 'pill-deny'}">${p.effect}</span></td>
-          <td><button class="danger small" onclick="deletePolicy(${p.id})">Delete</button></td>
+          <td>${esc(p.priority)}</td>
+          <td>${esc(p.name)}</td>
+          <td><code>${esc(p.role)}</code></td>
+          <td>${esc(p.action)}</td>
+          <td><code>${esc(p.resource)}</code></td>
+          <td><span class="${p.effect === 'ALLOW' ? 'pill-allow' : 'pill-deny'}">${esc(p.effect)}</span></td>
+          <td><button class="danger small" onclick="deletePolicy(${Number(p.id)})">Delete</button></td>
         </tr>`).join("") || "<tr><td colspan='7' class='muted'>No policies yet (all requests default-deny).</td></tr>";
     }
 
     function renderKeys(items) {
       document.getElementById("keysBody").innerHTML = items.map(k => `
         <tr>
-          <td><code>${k.key_prefix}...</code></td>
-          <td>${k.name}</td>
-          <td>${k.role}</td>
+          <td><code>${esc(k.key_prefix)}...</code></td>
+          <td>${esc(k.name)}</td>
+          <td>${esc(k.role)}</td>
           <td>${k.is_active ? "<span class='pill-allow'>ACTIVE</span>" : "<span class='pill-deny'>REVOKED</span>"}</td>
-          <td class="muted">${k.last_used_at || "Never"}</td>
-          <td>${k.is_active ? `<button class='danger small' onclick='revokeKey(${k.id})'>Revoke</button>` : "—"}</td>
+          <td class="muted">${esc(k.last_used_at || "Never")}</td>
+          <td>${k.is_active ? `<button class='danger small' onclick='revokeKey(${Number(k.id)})'>Revoke</button>` : "—"}</td>
         </tr>`).join("") || "<tr><td colspan='6' class='muted'>No API keys generated yet.</td></tr>";
     }
 
     function renderMembers(items) {
       document.getElementById("membersBody").innerHTML = items.map(m => `
         <tr>
-          <td>${m.user_id}</td>
-          <td>${m.username}</td>
-          <td><code>${m.role}</code></td>
-          <td><button class="danger small" onclick="revokeMember(${m.user_id})">Revoke</button></td>
+          <td>${esc(m.user_id)}</td>
+          <td>${esc(m.username)}</td>
+          <td><code>${esc(m.role)}</code></td>
+          <td><button class="danger small" onclick="revokeMember(${Number(m.user_id)})">Revoke</button></td>
         </tr>`).join("");
     }
 
     function renderAudit(items) {
       document.getElementById("auditBody").innerHTML = items.map(a => `
         <tr>
-          <td><span class="${a.decision === 'ALLOW' ? 'pill-allow' : 'pill-deny'}">${a.decision}</span></td>
-          <td>${a.action}</td>
-          <td><code>${a.resource}</code></td>
-          <td><code>${a.request_id || "—"}</code></td>
-          <td>${a.reason}</td>
-          <td class="muted">${a.timestamp}</td>
+          <td><span class="${a.decision === 'ALLOW' ? 'pill-allow' : 'pill-deny'}">${esc(a.decision)}</span></td>
+          <td>${esc(a.action)}</td>
+          <td><code>${esc(a.resource)}</code></td>
+          <td><code>${esc(a.request_id || "—")}</code></td>
+          <td>${esc(a.reason)}</td>
+          <td class="muted">${esc(a.timestamp)}</td>
         </tr>`).join("") || "<tr><td colspan='6' class='muted'>No gateway traffic recorded yet.</td></tr>";
     }
 
@@ -1132,10 +1142,10 @@
 
       document.getElementById("topResourcesBody").innerHTML = (a.top_resources || []).map((r) => `
         <tr>
-          <td><code>${r.resource}</code></td>
-          <td>${r.allow}</td>
-          <td>${r.deny}</td>
-          <td><strong>${r.total}</strong></td>
+          <td><code>${esc(r.resource)}</code></td>
+          <td>${esc(r.allow)}</td>
+          <td>${esc(r.deny)}</td>
+          <td><strong>${esc(r.total)}</strong></td>
         </tr>`).join("") || "<tr><td colspan='4' class='muted'>No traffic yet.</td></tr>";
     }
 
@@ -1185,15 +1195,15 @@
         badge.className = res.score >= 75 ? "pill-allow" : "pill-deny";
         document.getElementById("secChecksBody").innerHTML = res.checks.map((c) => {
           const pillCls = c.status === "pass" ? "pill-allow" : "pill-deny";
-          const label = c.status.toUpperCase();
+          const label = esc(String(c.status || "").toUpperCase());
           return `
             <div class="card" style="margin-bottom:0; padding:14px; background:var(--panel-2);">
               <div class="row" style="justify-content:space-between; margin-bottom:4px;">
-                <strong>${c.name}</strong>
-                <span class="${pillCls}">${label} · ${c.points}/${c.max_points}</span>
+                <strong>${esc(c.name)}</strong>
+                <span class="${pillCls}">${label} · ${esc(c.points)}/${esc(c.max_points)}</span>
               </div>
-              <div class="muted">${c.detail}</div>
-              ${c.fix ? `<div style="font-size:12px; margin-top:6px; color:var(--accent-2);">Fix: ${c.fix}</div>` : ""}
+              <div class="muted">${esc(c.detail)}</div>
+              ${c.fix ? `<div style="font-size:12px; margin-top:6px; color:var(--accent-2);">Fix: ${esc(c.fix)}</div>` : ""}
             </div>`;
         }).join("");
       } catch (e) { notify(e.message, true); }
@@ -1249,15 +1259,30 @@
 
     function renderBannedIps(items) {
       const box = document.getElementById("bannedIpsList");
+      box.innerHTML = "";
       if (!items || !items.length) {
         box.textContent = "No banned IPs.";
         return;
       }
-      box.innerHTML = items.map((b) => `
-        <div class="row" style="justify-content:space-between; margin-top:6px;">
-          <span><code>${b.ip}</code> (${b.failures} fails${b.ttl_seconds > 0 ? `, ${b.ttl_seconds}s left` : ""})</span>
-          <button type="button" class="secondary small" onclick="unbanIp('${b.ip}')">Unban</button>
-        </div>`).join("");
+      items.forEach((b) => {
+        const row = document.createElement("div");
+        row.className = "row";
+        row.style.justifyContent = "space-between";
+        row.style.marginTop = "6px";
+        const span = document.createElement("span");
+        const code = document.createElement("code");
+        code.textContent = b.ip;
+        span.appendChild(code);
+        span.appendChild(document.createTextNode(` (${Number(b.failures) || 0} fails${b.ttl_seconds > 0 ? `, ${Number(b.ttl_seconds)}s left` : ""})`));
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "secondary small";
+        btn.textContent = "Unban";
+        btn.addEventListener("click", () => unbanIp(b.ip));
+        row.appendChild(span);
+        row.appendChild(btn);
+        box.appendChild(row);
+      });
     }
 
     async function unbanIp(ip) {

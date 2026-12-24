@@ -1,37 +1,73 @@
-from fastapi import APIRouter, Depends, HTTPException
+import os
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from pydantic import BaseModel, Field
+from redis.exceptions import RedisError
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
 
 from app.core.database import get_db
-from app.core.security import hash_password, verify_password, create_access_token
+from app.core.redis import redis_client
+from app.core.security import create_access_token, hash_password, verify_password
 from app.models.user import User
-
-from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
-from app.core.security import SECRET_KEY, ALGORITHM
-from fastapi.security import OAuth2PasswordRequestForm
+from app.services.ip_ban import get_client_ip
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
+LOGIN_LIMIT_PER_MIN = 10
+REGISTER_LIMIT_PER_MIN = 5
+
+
+def _auth_rate_limit(bucket: str, identifier: str, limit: int) -> None:
+    key = f"auth_rl:{bucket}:{identifier}"
+    env_name = os.getenv("ENV", "development").lower()
+    try:
+        count = int(redis_client.incr(key))
+        if count == 1:
+            redis_client.expire(key, 60)
+    except RedisError:
+        if env_name == "production":
+            raise HTTPException(
+                status_code=503, detail="Authentication rate limit service unavailable"
+            )
+        return
+    if count > limit:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many authentication attempts. Please try again in a minute.",
+        )
+
 
 class RegisterRequest(BaseModel):
-    username: str
-    email: str
-    password: str
+    username: str = Field(..., min_length=3, max_length=50)
+    email: str = Field(..., min_length=5, max_length=120)
+    password: str = Field(..., min_length=8, max_length=128)
 
 
 @router.post("/register")
-def register(data: RegisterRequest, db: Session = Depends(get_db)):
-    existing_user = db.query(User).filter(User.username == data.username).first()
+def register(
+    data: RegisterRequest, request: Request, db: Session = Depends(get_db)
+):
+    client_ip = get_client_ip(request)
+    _auth_rate_limit("register", client_ip, REGISTER_LIMIT_PER_MIN)
 
+    username = data.username.strip()
+    email = data.email.strip().lower()
+    if "@" not in email or "." not in email.split("@")[-1]:
+        raise HTTPException(status_code=400, detail="Invalid email address")
+
+    existing_user = db.query(User).filter(User.username == username).first()
     if existing_user:
         raise HTTPException(status_code=400, detail="Username already exists")
 
+    existing_email = db.query(User).filter(User.email == email).first()
+    if existing_email:
+        raise HTTPException(status_code=400, detail="Email already registered")
+
     user = User(
-        username=data.username,
-        email=data.email,
+        username=username,
+        email=email,
         hashed_password=hash_password(data.password),
     )
 
@@ -44,9 +80,14 @@ def register(data: RegisterRequest, db: Session = Depends(get_db)):
 
 @router.post("/login")
 def login(
-    form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)
+    request: Request,
+    form_data: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
 ):
-    user = db.query(User).filter(User.username == form_data.username).first()
+    client_ip = get_client_ip(request)
+    _auth_rate_limit("login", f"{client_ip}:{form_data.username.strip().lower()}", LOGIN_LIMIT_PER_MIN)
+
+    user = db.query(User).filter(User.username == form_data.username.strip()).first()
 
     if not user or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid username or password")

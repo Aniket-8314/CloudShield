@@ -56,6 +56,16 @@ def _normalize_origins(raw: str | None) -> str:
     return ",".join(cleaned) or "*"
 
 
+def _mask_webhook(url: str | None) -> str | None:
+    if not url:
+        return None
+    if "discord.com" in url or "discordapp.com" in url:
+        return "https://discord.com/api/webhooks/••••••••"
+    if "api.telegram.org" in url:
+        return "https://api.telegram.org/bot••••••••/sendMessage"
+    return "https://••••••••"
+
+
 def _workspace_to_read(ws: Workspace) -> WorkspaceRead:
     return WorkspaceRead(
         id=ws.id,
@@ -67,7 +77,8 @@ def _workspace_to_read(ws: Workspace) -> WorkspaceRead:
         forward_authorization=bool(ws.forward_authorization),
         cache_enabled=bool(ws.cache_enabled),
         cache_ttl_seconds=ws.cache_ttl_seconds or 30,
-        alert_webhook_url=ws.alert_webhook_url,
+        alert_webhook_url=_mask_webhook(ws.alert_webhook_url),
+        has_alert_webhook=bool(ws.alert_webhook_url),
         alert_threshold=ws.alert_threshold or 10,
         maintenance_mode=bool(ws.maintenance_mode),
         auto_ban_enabled=bool(ws.auto_ban_enabled),
@@ -187,11 +198,13 @@ def update_workspace(
         workspace.cache_enabled = payload.cache_enabled
     if payload.cache_ttl_seconds is not None:
         workspace.cache_ttl_seconds = payload.cache_ttl_seconds
-    if payload.alert_webhook_url is not None:
-        cleaned_hook = payload.alert_webhook_url.strip() or None
-        if cleaned_hook:
+    if payload.clear_alert_webhook:
+        workspace.alert_webhook_url = None
+    elif payload.alert_webhook_url is not None:
+        cleaned_hook = payload.alert_webhook_url.strip()
+        if cleaned_hook and "••••••••" not in cleaned_hook:
             validate_webhook_url(cleaned_hook)
-        workspace.alert_webhook_url = cleaned_hook
+            workspace.alert_webhook_url = cleaned_hook
     if payload.alert_threshold is not None:
         workspace.alert_threshold = payload.alert_threshold
     if payload.maintenance_mode is not None:
