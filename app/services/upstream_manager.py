@@ -1,4 +1,5 @@
 import ipaddress
+import os
 import socket
 from urllib.parse import urlparse
 
@@ -8,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.models.upstream import Upstream
 
-# Simple in‑memory DNS cache to avoid repeated lookups
+# Simple in-memory DNS cache to avoid repeated lookups
 _dns_cache: dict[str, list[str]] = {}
 
 
@@ -26,7 +27,8 @@ def _resolve_hostname(host: str) -> list[str]:
     except socket.gaierror as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Unable to resolve upstream host: {host}") from exc
+            detail=f"Unable to resolve upstream host: {host}",
+        ) from exc
 
 
 def _is_ip_forbidden(ip: str) -> bool:
@@ -39,9 +41,10 @@ def _is_ip_forbidden(ip: str) -> bool:
 
 
 def validate_upstream_url(url: str) -> None:
-    """Validate *url* against SSRF rules.
+    """Validate *url* against SSRF and transport rules.
 
     - Must be a valid absolute URL with HTTP/HTTPS scheme.
+    - In production (``ENV=production``), requires ``https`` to prevent MITM.
     - Hostname resolves to IPs that are **not** in FORBIDDEN_NETWORKS.
     - ``localhost`` and ``127.*`` are only allowed when ``DEV_ALLOW_LOCAL_UPSTREAM`` is True **and** the environment is development.
     """
@@ -49,23 +52,32 @@ def validate_upstream_url(url: str) -> None:
     if parsed.scheme not in ("http", "https"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Upstream URL must use http or https scheme")
+            detail="Upstream URL must use http or https scheme",
+        )
+    env_name = os.getenv("ENV", getattr(settings, "ENV", "development")).lower()
+    if env_name == "production" and parsed.scheme != "https":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Upstream URL must use https in production",
+        )
     if not parsed.hostname:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Upstream URL must contain a hostname")
+            detail="Upstream URL must contain a hostname",
+        )
 
     # Localhost handling
     if parsed.hostname in ("localhost", "127.0.0.1"):
         if not settings.DEV_ALLOW_LOCAL_UPSTREAM:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Localhost upstreams are not allowed in this environment")
-        # additionally, ensure we are not in production
-        if getattr(settings, "ENV", "development") != "development":
+                detail="Localhost upstreams are not allowed in this environment",
+            )
+        if env_name != "development":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Localhost upstreams are disallowed in production")
+                detail="Localhost upstreams are disallowed in production",
+            )
 
     # Resolve host and check IPs
     ips = _resolve_hostname(parsed.hostname)
@@ -73,7 +85,8 @@ def validate_upstream_url(url: str) -> None:
         if _is_ip_forbidden(ip):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Upstream resolves to forbidden network {ip}")
+                detail=f"Upstream resolves to forbidden network {ip}",
+            )
 
 
 def resolve_upstream(db: Session, workspace_id: int, path: str) -> Upstream:
@@ -92,7 +105,7 @@ def resolve_upstream(db: Session, workspace_id: int, path: str) -> Upstream:
     if not upstream:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="No active upstream configured for this workspace")
-    # Validate the URL now (covers any DB changes after startup)
+            detail="No active upstream configured for this workspace",
+        )
     validate_upstream_url(upstream.url)
     return upstream

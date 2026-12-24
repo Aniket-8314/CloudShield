@@ -1,4 +1,4 @@
-from typing import Dict
+from typing import Dict, Optional
 from urllib.parse import urlparse
 
 import httpx
@@ -26,7 +26,7 @@ HOP_BY_HOP = {
     "transfer-encoding",
     "upgrade",
 }
-CREDENTIAL_HEADERS = {"authorization", "cookie", "x-forwarded-for", "x-real-ip"}
+CREDENTIAL_HEADERS = {"authorization", "cookie", "x-forwarded-for", "x-real-ip", "x-api-key"}
 
 
 def _sanitize_headers(in_headers: Headers) -> Dict[str, str]:
@@ -42,28 +42,42 @@ def _sanitize_headers(in_headers: Headers) -> Dict[str, str]:
 
 
 async def forward_request(
-    method: str, upstream_url: str, path: str, request: Request
+    method: str,
+    upstream_url: str,
+    path: str,
+    request: Request,
+    extra_headers: Optional[Dict[str, str]] = None,
+    query_string: str = "",
 ) -> httpx.Response:
-    """Forward request to *upstream_url* preserving path.
+    """Forward request to *upstream_url* preserving path and optional query string.
 
-    - Headers are sanitized.
-    - Enforces request/response size limits.
-    - After receiving the response, validates any ``Location`` header to ensure redirects stay within the upstream host.
+    - Inbound headers are sanitized via ``SAFE_HEADERS`` allowlist.
+    - Optional ``extra_headers`` (such as CloudShield HMAC origin-verification headers)
+      are added after sanitization.
+    - Enforces response size limits and validates ``Location`` headers to block
+      redirects to external hosts.
     """
-    url = f"{upstream_url.rstrip('/')}{path}"
+    normalized_path = path if path.startswith("/") else f"/{path}"
+    url = f"{upstream_url.rstrip('/')}{normalized_path}"
+    if query_string:
+        url = f"{url}?{query_string}"
+
     out_headers = _sanitize_headers(request.headers)
+    if extra_headers:
+        out_headers.update(extra_headers)
 
     timeout = httpx.Timeout(
         settings.PROXY_READ_TIMEOUT_SECONDS,
         connect=settings.PROXY_CONNECT_TIMEOUT_SECONDS,
     )
 
+    body = await request.body()
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
         response = await client.request(
             method=method,
             url=url,
             headers=out_headers,
-            content=request.stream(),
+            content=body if body else None,
         )
 
     # Redirect validation
@@ -72,7 +86,6 @@ async def forward_request(
         if location:
             loc_parsed = urlparse(location)
             upstream_parsed = urlparse(upstream_url)
-            # Allow relative redirects (no netloc) or same netloc as upstream
             if loc_parsed.netloc and loc_parsed.netloc != upstream_parsed.netloc:
                 raise HTTPException(
                     status_code=status.HTTP_502_BAD_GATEWAY,

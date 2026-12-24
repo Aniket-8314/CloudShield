@@ -13,7 +13,7 @@ class User(Base):
 
     # Optional default workspace reference (for JWT "sub" workspace_id)
     workspace_id = Column(Integer, ForeignKey('workspaces.id', ondelete='SET NULL'), nullable=True, index=True)
-    workspace = relationship('Workspace', back_populates='users')
+    workspace = relationship('Workspace', back_populates='users', foreign_keys=[workspace_id])
 
     # Memberships linking user to multiple workspaces
     memberships = relationship('Membership', back_populates='user', cascade='all, delete-orphan')

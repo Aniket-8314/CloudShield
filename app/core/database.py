@@ -25,6 +25,13 @@ def ensure_schema(bind_engine=engine):
     existing_tables = set(inspector.get_table_names())
     migrations = {
         "users": [("workspace_id", "INTEGER")],
+        "workspaces": [
+            ("slug", "VARCHAR"),
+            ("owner_id", "INTEGER"),
+            ("allowed_origins", "VARCHAR DEFAULT '*'"),
+            ("signing_secret", "VARCHAR NOT NULL DEFAULT ''"),
+            ("rate_limit_per_minute", "INTEGER NOT NULL DEFAULT 60"),
+        ],
         "policies": [
             ("workspace_id", "INTEGER"),
             ("priority", "INTEGER NOT NULL DEFAULT 0"),

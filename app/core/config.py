@@ -1,3 +1,4 @@
+import os
 from pydantic_settings import BaseSettings
 from pydantic import ConfigDict, Field, PositiveInt
 
@@ -20,6 +21,15 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
     )
 
+    ENV: str = Field(
+        default_factory=lambda: os.getenv("ENV", "development"),
+        description="Runtime environment (development, staging, production)",
+    )
+    CORS_ALLOW_ORIGINS: str = Field(
+        "*",
+        description="Comma-separated list of global CORS origins for management/dashboard endpoints",
+    )
+
     # Proxy limits
     PROXY_CONNECT_TIMEOUT_SECONDS: PositiveInt = Field(
         5, description="HTTPX connect timeout"
@@ -33,8 +43,11 @@ class Settings(BaseSettings):
     MAX_RESPONSE_BODY_BYTES: PositiveInt = Field(
         5 * 1024 * 1024, description="Maximum response body size (5 MiB)"
     )
+    DEFAULT_WORKSPACE_RATE_LIMIT: PositiveInt = Field(
+        60, description="Default per-minute rate limit for new workspaces"
+    )
 
-    # Development flag for allowing local upstreams (handled later)
+    # Development flag for allowing local upstreams
     DEV_ALLOW_LOCAL_UPSTREAM: bool = Field(
         False, description="Allow http://localhost upstreams in dev only"
     )

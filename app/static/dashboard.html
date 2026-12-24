@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CloudShield — Zero-Trust Gateway Portal</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121933;
+      --panel-2: #182244;
+      --border: #26345f;
+      --text: #e6ecff;
+      --muted: #93a4d4;
+      --accent: #4f8cff;
+      --accent-2: #22d3ee;
+      --ok: #22c55e;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #162147 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 28px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(11, 16, 32, 0.85);
+      backdrop-filter: blur(8px);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+    .badge {
+      font-size: 11px; padding: 3px 8px; border-radius: 999px;
+      background: rgba(34, 211, 238, 0.14); color: var(--accent-2); border: 1px solid rgba(34, 211, 238, 0.3);
+    }
+    .container { max-width: 1140px; margin: 28px auto; padding: 0 20px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+    }
+    h2, h3 { margin-top: 0; }
+    .grid { display: grid; gap: 16px; }
+    .grid-2 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 14px;
+      margin-bottom: 12px;
+    }
+    button {
+      background: linear-gradient(135deg, var(--accent), #3b6ef5);
+      color: white;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    button:hover { filter: brightness(1.1); }
+    button.secondary { background: var(--panel-2); border: 1px solid var(--border); }
+    button.danger { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
+    button.small { padding: 6px 10px; font-size: 12px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .tab {
+      background: var(--panel); border: 1px solid var(--border); color: var(--muted);
+      padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px;
+    }
+    .tab.active { background: var(--accent); color: white; border-color: var(--accent); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    code, pre {
+      background: #090d1a; border: 1px solid var(--border); border-radius: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    code { padding: 2px 6px; font-size: 12px; color: var(--accent-2); }
+    pre { padding: 14px; overflow-x: auto; font-size: 12px; line-height: 1.5; color: #cfe0ff; }
+    .pill-allow { color: #86efac; background: rgba(34, 197, 94, 0.15); padding: 2px 8px; border-radius: 999px; font-size: 11px; }
+    .pill-deny { color: #fca5a5; background: rgba(239, 68, 68, 0.15); padding: 2px 8px; border-radius: 999px; font-size: 11px; }
+    .alert {
+      padding: 12px 14px; border-radius: 10px; margin-bottom: 14px; font-size: 13px;
+      border: 1px solid rgba(34, 197, 94, 0.35); background: rgba(34, 197, 94, 0.12); color: #bbf7d0;
+    }
+    .alert.err { border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.14); color: #fecaca; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .hidden { display: none; }
+    .muted { color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>🛡️ CloudShield</span>
+      <span class="badge">Zero-Trust Gateway</span>
+    </div>
+    <div class="row">
+      <span id="userBadge" class="muted"></span>
+      <button id="logoutBtn" class="secondary small hidden" onclick="logout()">Logout</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div id="toast" class="alert hidden"></div>
+
+    <!-- AUTH SECTION -->
+    <div id="authView" class="grid grid-2">
+      <div class="card">
+        <h3>Sign In</h3>
+        <p class="muted">Access your workspaces, upstreams, API keys, and audit logs.</p>
+        <label>Username</label>
+        <input id="loginUsername" placeholder="alice" />
+        <label>Password</label>
+        <input id="loginPassword" type="password" placeholder="••••••••" />
+        <button onclick="login()">Sign In</button>
+      </div>
+      <div class="card">
+        <h3>Create Developer Account</h3>
+        <p class="muted">Register to deploy CloudShield between your frontend and backend.</p>
+        <label>Username</label>
+        <input id="regUsername" placeholder="myname" />
+        <label>Email</label>
+        <input id="regEmail" type="email" placeholder="you@company.com" />
+        <label>Password</label>
+        <input id="regPassword" type="password" placeholder="••••••••" />
+        <button onclick="registerUser()">Register</button>
+      </div>
+    </div>
+
+    <!-- APP SECTION -->
+    <div id="appView" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content: space-between;">
+          <div style="flex: 1; min-width: 240px;">
+            <label>Active Workspace</label>
+            <select id="workspaceSelect" onchange="selectWorkspace(this.value)"></select>
+          </div>
+          <div style="flex: 2; min-width: 280px;">
+            <label>Your Gateway Base URL (use this in Vercel instead of raw backend URL)</label>
+            <div class="row">
+              <code id="gatewayUrlBox" style="padding: 10px 12px; flex: 1;">—</code>
+              <button class="secondary small" onclick="copyText(document.getElementById('gatewayUrlBox').textContent)">Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <div class="tab active" onclick="switchTab('tabWorkspaces', this)">1. Create / Settings</div>
+        <div class="tab" onclick="switchTab('tabUpstream', this)">2. Backend Origin</div>
+        <div class="tab" onclick="switchTab('tabPolicies', this)">3. Route Policies</div>
+        <div class="tab" onclick="switchTab('tabApiKeys', this)">4. API Keys</div>
+        <div class="tab" onclick="switchTab('tabIntegration', this)">5. Anti-Bypass (HMAC)</div>
+        <div class="tab" onclick="switchTab('tabMembers', this)">6. Members</div>
+        <div class="tab" onclick="switchTab('tabAudit', this)">7. Audit Logs</div>
+      </div>
+
+      <!-- TAB 1: WORKSPACES -->
+      <div id="tabWorkspaces" class="tabPanel grid grid-2">
+        <div class="card">
+          <h3>Create New Workspace</h3>
+          <label>Workspace Name</label>
+          <input id="wsName" placeholder="My Store Prod" />
+          <label>URL Slug (optional, lowercase &amp; hyphens)</label>
+          <input id="wsSlug" placeholder="my-store-prod" />
+          <label>Allowed Frontend Origins (comma-separated, e.g. https://myapp.vercel.app)</label>
+          <input id="wsOrigins" value="*" />
+          <label>Rate Limit (requests / minute)</label>
+          <input id="wsRate" type="number" value="60" />
+          <button onclick="createWorkspace()">Create Workspace</button>
+        </div>
+        <div class="card">
+          <h3>Active Workspace Settings</h3>
+          <label>Allowed Frontend Origins</label>
+          <input id="editWsOrigins" placeholder="https://myapp.vercel.app" />
+          <label>Rate Limit (requests / minute)</label>
+          <input id="editWsRate" type="number" />
+          <button onclick="updateWorkspace()">Save Settings</button>
+        </div>
+      </div>
+
+      <!-- TAB 2: UPSTREAM -->
+      <div id="tabUpstream" class="tabPanel hidden card">
+        <h3>Register Your Backend Origin (Render / Railway / VPS)</h3>
+        <p class="muted">CloudShield validates DNS and blocks private/internal IPs (SSRF protection) plus enforces HTTPS in production.</p>
+        <div class="row">
+          <input id="upstreamUrl" placeholder="https://my-backend.onrender.com" style="flex: 1; margin-bottom: 0;" />
+          <button onclick="addUpstream()">Save Backend URL</button>
+        </div>
+        <br />
+        <table>
+          <thead><tr><th>ID</th><th>URL</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody id="upstreamsBody"></tbody>
+        </table>
+      </div>
+
+      <!-- TAB 3: POLICIES -->
+      <div id="tabPolicies" class="tabPanel hidden">
+        <div class="card">
+          <h3>Add Access Policy (Default-Deny RBAC)</h3>
+          <div class="grid grid-3">
+            <div><label>Name</label><input id="polName" placeholder="Allow API reads" /></div>
+            <div><label>Role</label><input id="polRole" value="member" /></div>
+            <div><label>Resource Pattern</label><input id="polResource" value="/api/*" /></div>
+            <div><label>HTTP Method</label>
+              <select id="polAction">
+                <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>*</option>
+              </select>
+            </div>
+            <div><label>Effect</label>
+              <select id="polEffect"><option>ALLOW</option><option>DENY</option></select>
+            </div>
+            <div><label>Priority (higher runs first)</label><input id="polPriority" type="number" value="10" /></div>
+          </div>
+          <button onclick="addPolicy()">Add Policy Rule</button>
+        </div>
+        <div class="card">
+          <h3>Active Rules</h3>
+          <table>
+            <thead><tr><th>Priority</th><th>Name</th><th>Role</th><th>Method</th><th>Resource</th><th>Effect</th><th>Action</th></tr></thead>
+            <tbody id="policiesBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 4: API KEYS -->
+      <div id="tabApiKeys" class="tabPanel hidden">
+        <div id="newKeyBanner" class="alert hidden"></div>
+        <div class="card">
+          <h3>Generate API Key</h3>
+          <div class="grid grid-3">
+            <div><label>Key Name</label><input id="keyName" placeholder="vercel-frontend" /></div>
+            <div><label>Role</label><input id="keyRole" value="member" /></div>
+            <div><label>Expires In (days, optional)</label><input id="keyDays" type="number" placeholder="90" /></div>
+          </div>
+          <button onclick="createApiKey()">Generate Key</button>
+        </div>
+        <div class="card">
+          <h3>Workspace API Keys</h3>
+          <table>
+            <thead><tr><th>Prefix</th><th>Name</th><th>Role</th><th>Status</th><th>Last Used</th><th>Action</th></tr></thead>
+            <tbody id="keysBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 5: INTEGRATION & HMAC -->
+      <div id="tabIntegration" class="tabPanel hidden card">
+        <h3>Prevent Direct Backend Bypass (HMAC Origin Signing)</h3>
+        <p class="muted">Every request CloudShield forwards includes <code>X-CloudShield-Timestamp</code>, <code>X-CloudShield-Request-Id</code>, and <code>X-CloudShield-Signature</code>. Verify this on your Render backend so attackers cannot bypass CloudShield.</p>
+        <label>Origin Signing Secret (<code>CLOUDSHIELD_SIGNING_SECRET</code>)</label>
+        <div class="row" style="margin-bottom: 16px;">
+          <code id="signingSecretBox" style="padding: 10px 12px; flex: 1;">—</code>
+          <button class="secondary small" onclick="copyText(document.getElementById('signingSecretBox').textContent)">Copy</button>
+          <button class="danger small" onclick="rotateSecret()">Rotate Secret</button>
+        </div>
+        <div class="grid grid-2">
+          <div>
+            <h4>Express.js (Node) Verification Middleware</h4>
+            <pre id="expressSnippet"></pre>
+          </div>
+          <div>
+            <h4>FastAPI (Python) Verification Middleware</h4>
+            <pre id="fastapiSnippet"></pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 6: MEMBERS -->
+      <div id="tabMembers" class="tabPanel hidden card">
+        <h3>Workspace Members (Instant Revocation)</h3>
+        <div class="row" style="margin-bottom: 14px;">
+          <input id="memberUsername" placeholder="Existing username" style="max-width: 240px; margin-bottom: 0;" />
+          <select id="memberRole" style="max-width: 160px; margin-bottom: 0;">
+            <option value="member">member</option>
+            <option value="admin">admin</option>
+            <option value="viewer">viewer</option>
+          </select>
+          <button onclick="addMember()">Add / Update Member</button>
+        </div>
+        <table>
+          <thead><tr><th>User ID</th><th>Username</th><th>Role</th><th>Action</th></tr></thead>
+          <tbody id="membersBody"></tbody>
+        </table>
+      </div>
+
+      <!-- TAB 7: AUDIT LOGS -->
+      <div id="tabAudit" class="tabPanel hidden card">
+        <div class="row" style="justify-content: space-between; margin-bottom: 12px;">
+          <h3 style="margin: 0;">Security Audit Trail</h3>
+          <button class="secondary small" onclick="loadWorkspaceDetails()">Refresh</button>
+        </div>
+        <table>
+          <thead><tr><th>Decision</th><th>Action</th><th>Resource</th><th>Request ID</th><th>Reason</th><th>Timestamp</th></tr></thead>
+          <tbody id="auditBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let token = localStorage.getItem("cs_token") || "";
+    let activeWorkspaceId = localStorage.getItem("cs_ws_id") || "";
+    let workspaces = [];
+
+    function notify(msg, isErr = false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = "alert" + (isErr ? " err" : "");
+      el.classList.remove("hidden");
+      setTimeout(() => el.classList.add("hidden"), 5000);
+    }
+
+    function copyText(text) {
+      navigator.clipboard.writeText(text);
+      notify("Copied to clipboard");
+    }
+
+    async function api(path, opts = {}) {
+      const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+      if (token) headers["Authorization"] = "Bearer " + token;
+      const res = await fetch(path, Object.assign({}, opts, { headers }));
+      if (res.status === 204) return null;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || "Request failed (" + res.status + ")");
+      return data;
+    }
+
+    async function registerUser() {
+      try {
+        await api("/auth/register", {
+          method: "POST",
+          body: JSON.stringify({
+            username: document.getElementById("regUsername").value.trim(),
+            email: document.getElementById("regEmail").value.trim(),
+            password: document.getElementById("regPassword").value,
+          }),
+        });
+        notify("Account created! You can now sign in.");
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function login() {
+      try {
+        const body = new URLSearchParams({
+          username: document.getElementById("loginUsername").value.trim(),
+          password: document.getElementById("loginPassword").value,
+        });
+        const res = await fetch("/auth/login", { method: "POST", body });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Login failed");
+        token = data.access_token;
+        localStorage.setItem("cs_token", token);
+        await initSession();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    function logout() {
+      token = "";
+      activeWorkspaceId = "";
+      localStorage.removeItem("cs_token");
+      localStorage.removeItem("cs_ws_id");
+      document.getElementById("authView").classList.remove("hidden");
+      document.getElementById("appView").classList.add("hidden");
+      document.getElementById("logoutBtn").classList.add("hidden");
+      document.getElementById("userBadge").textContent = "";
+    }
+
+    async function initSession() {
+      if (!token) return;
+      try {
+        const me = await api("/users/me");
+        document.getElementById("userBadge").textContent = "@" + me.username + " (" + me.role + ")";
+        document.getElementById("logoutBtn").classList.remove("hidden");
+        document.getElementById("authView").classList.add("hidden");
+        document.getElementById("appView").classList.remove("hidden");
+        await loadWorkspaces();
+      } catch (e) {
+        logout();
+      }
+    }
+
+    async function loadWorkspaces() {
+      workspaces = await api("/workspaces/");
+      const sel = document.getElementById("workspaceSelect");
+      sel.innerHTML = "";
+      if (!workspaces.length) {
+        sel.innerHTML = "<option value=''>No workspaces yet — create one below</option>";
+        document.getElementById("gatewayUrlBox").textContent = "Create a workspace first";
+        return;
+      }
+      workspaces.forEach((ws) => {
+        const opt = document.createElement("option");
+        opt.value = ws.id;
+        opt.textContent = `${ws.name} (/${ws.slug || ws.id})`;
+        sel.appendChild(opt);
+      });
+      if (!activeWorkspaceId || !workspaces.some((w) => String(w.id) === String(activeWorkspaceId))) {
+        activeWorkspaceId = String(workspaces[0].id);
+      }
+      sel.value = activeWorkspaceId;
+      localStorage.setItem("cs_ws_id", activeWorkspaceId);
+      await loadWorkspaceDetails();
+    }
+
+    function selectWorkspace(id) {
+      activeWorkspaceId = id;
+      localStorage.setItem("cs_ws_id", id);
+      loadWorkspaceDetails();
+    }
+
+    async function loadWorkspaceDetails() {
+      if (!activeWorkspaceId) return;
+      const ws = workspaces.find((w) => String(w.id) === String(activeWorkspaceId));
+      if (ws) {
+        document.getElementById("gatewayUrlBox").textContent = window.location.origin + ws.gateway_path;
+        document.getElementById("editWsOrigins").value = ws.allowed_origins || "*";
+        document.getElementById("editWsRate").value = ws.rate_limit_per_minute;
+      }
+      try {
+        const [upstreams, policies, keys, members, audit, integ] = await Promise.all([
+          api(`/workspaces/${activeWorkspaceId}/upstreams`),
+          api(`/workspaces/${activeWorkspaceId}/policies`),
+          api(`/workspaces/${activeWorkspaceId}/api-keys`),
+          api(`/workspaces/${activeWorkspaceId}/members`),
+          api(`/workspaces/${activeWorkspaceId}/audit-logs`),
+          api(`/workspaces/${activeWorkspaceId}/integration`),
+        ]);
+        renderUpstreams(upstreams);
+        renderPolicies(policies);
+        renderKeys(keys);
+        renderMembers(members);
+        renderAudit(audit);
+        document.getElementById("signingSecretBox").textContent = integ.signing_secret;
+        document.getElementById("expressSnippet").textContent = integ.express_middleware;
+        document.getElementById("fastapiSnippet").textContent = integ.fastapi_middleware;
+      } catch (e) { notify(e.message, true); }
+    }
+
+    function renderUpstreams(items) {
+      document.getElementById("upstreamsBody").innerHTML = items.map(u => `
+        <tr>
+          <td>${u.id}</td>
+          <td><code>${u.url}</code></td>
+          <td>${u.is_active ? "<span class='pill-allow'>ACTIVE</span>" : "<span class='pill-deny'>INACTIVE</span>"}</td>
+          <td>${u.is_active ? `<button class='danger small' onclick='deleteUpstream(${u.id})'>Disable</button>` : "—"}</td>
+        </tr>`).join("") || "<tr><td colspan='4' class='muted'>No backend configured yet.</td></tr>";
+    }
+
+    function renderPolicies(items) {
+      document.getElementById("policiesBody").innerHTML = items.map(p => `
+        <tr>
+          <td>${p.priority}</td>
+          <td>${p.name}</td>
+          <td><code>${p.role}</code></td>
+          <td>${p.action}</td>
+          <td><code>${p.resource}</code></td>
+          <td><span class="${p.effect === 'ALLOW' ? 'pill-allow' : 'pill-deny'}">${p.effect}</span></td>
+          <td><button class="danger small" onclick="deletePolicy(${p.id})">Delete</button></td>
+        </tr>`).join("") || "<tr><td colspan='7' class='muted'>No policies yet (all requests default-deny).</td></tr>";
+    }
+
+    function renderKeys(items) {
+      document.getElementById("keysBody").innerHTML = items.map(k => `
+        <tr>
+          <td><code>${k.key_prefix}...</code></td>
+          <td>${k.name}</td>
+          <td>${k.role}</td>
+          <td>${k.is_active ? "<span class='pill-allow'>ACTIVE</span>" : "<span class='pill-deny'>REVOKED</span>"}</td>
+          <td class="muted">${k.last_used_at || "Never"}</td>
+          <td>${k.is_active ? `<button class='danger small' onclick='revokeKey(${k.id})'>Revoke</button>` : "—"}</td>
+        </tr>`).join("") || "<tr><td colspan='6' class='muted'>No API keys generated yet.</td></tr>";
+    }
+
+    function renderMembers(items) {
+      document.getElementById("membersBody").innerHTML = items.map(m => `
+        <tr>
+          <td>${m.user_id}</td>
+          <td>${m.username}</td>
+          <td><code>${m.role}</code></td>
+          <td><button class="danger small" onclick="revokeMember(${m.user_id})">Revoke</button></td>
+        </tr>`).join("");
+    }
+
+    function renderAudit(items) {
+      document.getElementById("auditBody").innerHTML = items.map(a => `
+        <tr>
+          <td><span class="${a.decision === 'ALLOW' ? 'pill-allow' : 'pill-deny'}">${a.decision}</span></td>
+          <td>${a.action}</td>
+          <td><code>${a.resource}</code></td>
+          <td><code>${a.request_id || "—"}</code></td>
+          <td>${a.reason}</td>
+          <td class="muted">${a.timestamp}</td>
+        </tr>`).join("") || "<tr><td colspan='6' class='muted'>No gateway traffic recorded yet.</td></tr>";
+    }
+
+    async function createWorkspace() {
+      try {
+        const ws = await api("/workspaces/", {
+          method: "POST",
+          body: JSON.stringify({
+            name: document.getElementById("wsName").value.trim(),
+            slug: document.getElementById("wsSlug").value.trim() || null,
+            allowed_origins: document.getElementById("wsOrigins").value.trim() || "*",
+            rate_limit_per_minute: Number(document.getElementById("wsRate").value || 60),
+          }),
+        });
+        activeWorkspaceId = String(ws.id);
+        notify("Workspace created!");
+        await loadWorkspaces();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function updateWorkspace() {
+      try {
+        await api(`/workspaces/${activeWorkspaceId}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            allowed_origins: document.getElementById("editWsOrigins").value.trim(),
+            rate_limit_per_minute: Number(document.getElementById("editWsRate").value || 60),
+          }),
+        });
+        notify("Workspace settings updated");
+        await loadWorkspaces();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function addUpstream() {
+      try {
+        await api(`/workspaces/${activeWorkspaceId}/upstreams`, {
+          method: "POST",
+          body: JSON.stringify({ url: document.getElementById("upstreamUrl").value.trim() }),
+        });
+        notify("Backend origin registered & SSRF-validated");
+        await loadWorkspaceDetails();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function deleteUpstream(id) {
+      await api(`/workspaces/${activeWorkspaceId}/upstreams/${id}`, { method: "DELETE" });
+      notify("Upstream disabled");
+      await loadWorkspaceDetails();
+    }
+
+    async function addPolicy() {
+      try {
+        await api(`/workspaces/${activeWorkspaceId}/policies`, {
+          method: "POST",
+          body: JSON.stringify({
+            name: document.getElementById("polName").value.trim(),
+            role: document.getElementById("polRole").value.trim(),
+            resource: document.getElementById("polResource").value.trim(),
+            action: document.getElementById("polAction").value,
+            effect: document.getElementById("polEffect").value,
+            priority: Number(document.getElementById("polPriority").value || 10),
+          }),
+        });
+        notify("Policy added");
+        await loadWorkspaceDetails();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function deletePolicy(id) {
+      await api(`/workspaces/${activeWorkspaceId}/policies/${id}`, { method: "DELETE" });
+      notify("Policy deleted");
+      await loadWorkspaceDetails();
+    }
+
+    async function createApiKey() {
+      try {
+        const days = document.getElementById("keyDays").value;
+        const created = await api(`/workspaces/${activeWorkspaceId}/api-keys`, {
+          method: "POST",
+          body: JSON.stringify({
+            name: document.getElementById("keyName").value.trim(),
+            role: document.getElementById("keyRole").value.trim(),
+            expires_in_days: days ? Number(days) : null,
+          }),
+        });
+        const banner = document.getElementById("newKeyBanner");
+        banner.innerHTML = `New API Key (copy now — shown only once): <code>${created.raw_key}</code>`;
+        banner.classList.remove("hidden");
+        await loadWorkspaceDetails();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function revokeKey(id) {
+      await api(`/workspaces/${activeWorkspaceId}/api-keys/${id}`, { method: "DELETE" });
+      notify("API key revoked immediately");
+      await loadWorkspaceDetails();
+    }
+
+    async function rotateSecret() {
+      try {
+        await api(`/workspaces/${activeWorkspaceId}/secret/rotate`, { method: "POST" });
+        notify("Signing secret rotated");
+        await loadWorkspaceDetails();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function addMember() {
+      try {
+        await api(`/workspaces/${activeWorkspaceId}/members`, {
+          method: "POST",
+          body: JSON.stringify({
+            username: document.getElementById("memberUsername").value.trim(),
+            role: document.getElementById("memberRole").value,
+          }),
+        });
+        notify("Member updated");
+        await loadWorkspaceDetails();
+      } catch (e) { notify(e.message, true); }
+    }
+
+    async function revokeMember(userId) {
+      await api(`/workspaces/${activeWorkspaceId}/members/${userId}`, { method: "DELETE" });
+      notify("Member revoked immediately");
+      await loadWorkspaceDetails();
+    }
+
+    function switchTab(id, btn) {
+      document.querySelectorAll(".tabPanel").forEach((el) => el.classList.add("hidden"));
+      document.querySelectorAll(".tab").forEach((el) => el.classList.remove("active"));
+      document.getElementById(id).classList.remove("hidden");
+      btn.classList.add("active");
+    }
+
+    initSession();
+  </script>
+</body>
+</html>

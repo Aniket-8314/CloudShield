@@ -1,0 +1,584 @@
+import re
+import secrets
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy.orm import Session
+
+from app.core.auth import get_current_user, require_workspace_admin
+from app.core.database import get_db
+from app.models.api_key import ApiKey
+from app.models.audit import AuditLog
+from app.models.membership import Membership
+from app.models.policy import Policy
+from app.models.upstream import Upstream
+from app.models.user import User
+from app.models.workspace import Workspace
+from app.schemas.upstream import UpstreamRead
+from app.schemas.workspace import (
+    ApiKeyCreate,
+    ApiKeyCreatedRead,
+    ApiKeyRead,
+    MembershipCreate,
+    MembershipRead,
+    PolicyCreate,
+    PolicyRead,
+    WorkspaceCreate,
+    WorkspaceRead,
+    WorkspaceSecretRead,
+    WorkspaceUpdate,
+    WorkspaceUpstreamCreate,
+)
+from app.services.signing import generate_api_key
+from app.services.upstream_manager import validate_upstream_url
+
+router = APIRouter(prefix="/workspaces", tags=["Workspaces"])
+
+
+def _slugify(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    return slug or f"ws-{secrets.token_hex(3)}"
+
+
+def _workspace_to_read(ws: Workspace) -> WorkspaceRead:
+    return WorkspaceRead(
+        id=ws.id,
+        name=ws.name,
+        slug=ws.slug,
+        owner_id=ws.owner_id,
+        allowed_origins=ws.allowed_origins,
+        rate_limit_per_minute=ws.rate_limit_per_minute,
+        gateway_path=f"/g/{ws.slug or ws.id}",
+        created_at=ws.created_at,
+    )
+
+
+@router.post("/", response_model=WorkspaceRead, status_code=status.HTTP_201_CREATED)
+def create_workspace(
+    payload: WorkspaceCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    existing_name = db.query(Workspace).filter(Workspace.name == payload.name).first()
+    if existing_name:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Workspace name already exists",
+        )
+
+    slug = payload.slug or _slugify(payload.name)
+    if db.query(Workspace).filter(Workspace.slug == slug).first():
+        slug = f"{slug}-{secrets.token_hex(2)}"
+
+    ws = Workspace(
+        name=payload.name,
+        slug=slug,
+        owner_id=current_user.id,
+        allowed_origins=payload.allowed_origins.strip() or "*",
+        rate_limit_per_minute=payload.rate_limit_per_minute,
+        signing_secret=f"whsec_{secrets.token_hex(24)}",
+    )
+    db.add(ws)
+    db.flush()
+
+    membership = Membership(
+        user_id=current_user.id,
+        workspace_id=ws.id,
+        role="admin",
+    )
+    db.add(membership)
+    db.commit()
+    db.refresh(ws)
+    return _workspace_to_read(ws)
+
+
+@router.get("/", response_model=list[WorkspaceRead])
+def list_my_workspaces(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role == "admin":
+        workspaces = db.query(Workspace).order_by(Workspace.id.asc()).all()
+    else:
+        workspaces = (
+            db.query(Workspace)
+            .join(Membership, Membership.workspace_id == Workspace.id)
+            .filter(Membership.user_id == current_user.id)
+            .order_by(Workspace.id.asc())
+            .all()
+        )
+    return [_workspace_to_read(ws) for ws in workspaces]
+
+
+@router.get("/{workspace_id}", response_model=WorkspaceRead)
+def get_workspace(
+    ctx=Depends(require_workspace_admin),
+):
+    _, workspace, _ = ctx
+    return _workspace_to_read(workspace)
+
+
+@router.put("/{workspace_id}", response_model=WorkspaceRead)
+def update_workspace(
+    payload: WorkspaceUpdate,
+    ctx=Depends(require_workspace_admin),
+    db: Session = Depends(get_db),
+):
+    _, workspace, _ = ctx
+    if payload.name is not None:
+        workspace.name = payload.name
+    if payload.allowed_origins is not None:
+        workspace.allowed_origins = payload.allowed_origins.strip() or "*"
+    if payload.rate_limit_per_minute is not None:
+        workspace.rate_limit_per_minute = payload.rate_limit_per_minute
+    db.commit()
+    db.refresh(workspace)
+    return _workspace_to_read(workspace)
+
+
+@router.get("/{workspace_id}/secret", response_model=WorkspaceSecretRead)
+def get_workspace_secret(ctx=Depends(require_workspace_admin)):
+    _, workspace, _ = ctx
+    return WorkspaceSecretRead(
+        workspace_id=workspace.id,
+        slug=workspace.slug,
+        signing_secret=workspace.signing_secret,
+    )
+
+
+@router.post("/{workspace_id}/secret/rotate", response_model=WorkspaceSecretRead)
+def rotate_workspace_secret(
+    ctx=Depends(require_workspace_admin),
+    db: Session = Depends(get_db),
+):
+    _, workspace, _ = ctx
+    workspace.signing_secret = f"whsec_{secrets.token_hex(24)}"
+    db.commit()
+    db.refresh(workspace)
+    return WorkspaceSecretRead(
+        workspace_id=workspace.id,
+        slug=workspace.slug,
+        signing_secret=workspace.signing_secret,
+    )
+
+
+# ---------- Upstreams (per workspace) ----------
+
+@router.post(
+    "/{workspace_id}/upstreams",
+    response_model=UpstreamRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_workspace_upstream(
+    payload: WorkspaceUpstreamCreate,
+    ctx=Depends(require_workspace_admin),
+    db: Session = Depends(get_db),
+):
+    _, workspace, _ = ctx
+    url_str = str(payload.url).rstrip("/")
+    validate_upstream_url(url_str)
+
+    # Deactivate older upstreams in this workspace so the latest one is active
+    db.query(Upstream).filter(
+        Upstream.workspace_id == workspace.id,
+        Upstream.is_active.is_(True),
+    ).update({"is_active": False})
+
+    upstream = Upstream(
+        workspace_id=workspace.id,
+        url=url_str,
+        is_active=True,
+    )
+    db.add(upstream)
+    db.commit()
+    db.refresh(upstream)
+    return upstream
+
+
+@router.get("/{workspace_id}/upstreams", response_model=list[UpstreamRead])
+def list_workspace_upstreams(
+    ctx=Depends(require_workspace_admin),
+    db: Session = Depends(get_db),
+):
+    _, workspace, _ = ctx
+    return (
+        db.query(Upstream)
+        .filter(Upstream.workspace_id == workspace.id)
+        .order_by(Upstream.id.desc())
+        .all()
+    )
+
+
+@router.delete(
+    "/{workspace_id}/upstreams/{upstream_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def deactivate_workspace_upstream(
+    upstream_id: int,
+    ctx=Depends(require_workspace_admin),
+    db: Session = Depends(get_db),
+):
+    _, workspace, _ = ctx
+    upstream = (
+        db.query(Upstream)
+        .filter(
+            Upstream.id == upstream_id,
+            Upstream.workspace_id == workspace.id,
+        )
+        .first()
+    )
+    if not upstream:
+        raise HTTPException(status_code=404, detail="Upstream not found")
+    upstream.is_active = False
+    db.commit()
+    return None
+
+
+# ---------- Policies (per workspace) ----------
+
+@router.post(
+    "/{workspace_id}/policies",
+    response_model=PolicyRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_workspace_policy(
+    payload: PolicyCreate,
+    ctx=Depends(require_workspace_admin),
+    db: Session = Depends(get_db),
+):
+    _, workspace, _ = ctx
+    resource = payload.resource if payload.resource.startswith("/") or payload.resource == "*" else f"/{payload.resource}"
+    policy = Policy(
+        workspace_id=workspace.id,
+        name=payload.name,
+        role=payload.role,
+        resource=resource,
+        action=payload.action.upper(),
+        effect=payload.effect.upper(),
+        priority=payload.priority,
+        enabled=payload.enabled,
+    )
+    db.add(policy)
+    db.commit()
+    db.refresh(policy)
+    return policy
+
+
+@router.get("/{workspace_id}/policies", response_model=list[PolicyRead])
+def list_workspace_policies(
+    ctx=Depends(require_workspace_admin),
+    db: Session = Depends(get_db),
+):
+    _, workspace, _ = ctx
+    return (
+        db.query(Policy)
+        .filter(Policy.workspace_id == workspace.id)
+        .order_by(Policy.priority.desc(), Policy.id.asc())
+        .all()
+    )
+
+
+@router.delete(
+    "/{workspace_id}/policies/{policy_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_workspace_policy(
+    policy_id: int,
+    ctx=Depends(require_workspace_admin),
+    db: Session = Depends(get_db),
+):
+    _, workspace, _ = ctx
+    policy = (
+        db.query(Policy)
+        .filter(Policy.id == policy_id, Policy.workspace_id == workspace.id)
+        .first()
+    )
+    if not policy:
+        raise HTTPException(status_code=404, detail="Policy not found")
+    db.delete(policy)
+    db.commit()
+    return None
+
+
+# ---------- Memberships (instant grant & revocation) ----------
+
+@router.post(
+    "/{workspace_id}/members",
+    response_model=MembershipRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_workspace_member(
+    payload: MembershipCreate,
+    ctx=Depends(require_workspace_admin),
+    db: Session = Depends(get_db),
+):
+    _, workspace, _ = ctx
+    user = db.query(User).filter(User.username == payload.username).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    existing = (
+        db.query(Membership)
+        .filter(
+            Membership.user_id == user.id,
+            Membership.workspace_id == workspace.id,
+        )
+        .first()
+    )
+    if existing:
+        existing.role = payload.role
+        db.commit()
+        db.refresh(existing)
+        return MembershipRead(
+            id=existing.id,
+            user_id=existing.user_id,
+            workspace_id=existing.workspace_id,
+            role=existing.role,
+            username=user.username,
+            created_at=existing.created_at,
+        )
+    membership = Membership(
+        user_id=user.id,
+        workspace_id=workspace.id,
+        role=payload.role,
+    )
+    db.add(membership)
+    db.commit()
+    db.refresh(membership)
+    return MembershipRead(
+        id=membership.id,
+        user_id=membership.user_id,
+        workspace_id=membership.workspace_id,
+        role=membership.role,
+        username=user.username,
+        created_at=membership.created_at,
+    )
+
+
+@router.get("/{workspace_id}/members", response_model=list[MembershipRead])
+def list_workspace_members(
+    ctx=Depends(require_workspace_admin),
+    db: Session = Depends(get_db),
+):
+    _, workspace, _ = ctx
+    rows = (
+        db.query(Membership, User.username)
+        .join(User, User.id == Membership.user_id)
+        .filter(Membership.workspace_id == workspace.id)
+        .all()
+    )
+    return [
+        MembershipRead(
+            id=m.id,
+            user_id=m.user_id,
+            workspace_id=m.workspace_id,
+            role=m.role,
+            username=username,
+            created_at=m.created_at,
+        )
+        for m, username in rows
+    ]
+
+
+@router.delete(
+    "/{workspace_id}/members/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def revoke_workspace_member(
+    user_id: int,
+    ctx=Depends(require_workspace_admin),
+    db: Session = Depends(get_db),
+):
+    _, workspace, _ = ctx
+    membership = (
+        db.query(Membership)
+        .filter(
+            Membership.user_id == user_id,
+            Membership.workspace_id == workspace.id,
+        )
+        .first()
+    )
+    if not membership:
+        raise HTTPException(status_code=404, detail="Membership not found")
+    db.delete(membership)
+    db.commit()
+    return None
+
+
+# ---------- API Keys ----------
+
+@router.post(
+    "/{workspace_id}/api-keys",
+    response_model=ApiKeyCreatedRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_workspace_api_key(
+    payload: ApiKeyCreate,
+    ctx=Depends(require_workspace_admin),
+    db: Session = Depends(get_db),
+):
+    current_user, workspace, _ = ctx
+    raw_key, key_prefix, key_hash = generate_api_key()
+    expires_at = None
+    if payload.expires_in_days is not None:
+        expires_at = datetime.now(timezone.utc) + timedelta(days=payload.expires_in_days)
+
+    api_key = ApiKey(
+        workspace_id=workspace.id,
+        created_by_user_id=current_user.id,
+        name=payload.name,
+        key_prefix=key_prefix,
+        key_hash=key_hash,
+        role=payload.role,
+        scopes=payload.scopes,
+        is_active=True,
+        expires_at=expires_at,
+    )
+    db.add(api_key)
+    db.commit()
+    db.refresh(api_key)
+    return ApiKeyCreatedRead(
+        id=api_key.id,
+        workspace_id=api_key.workspace_id,
+        name=api_key.name,
+        key_prefix=api_key.key_prefix,
+        role=api_key.role,
+        scopes=api_key.scopes,
+        is_active=api_key.is_active,
+        expires_at=api_key.expires_at,
+        last_used_at=api_key.last_used_at,
+        created_at=api_key.created_at,
+        raw_key=raw_key,
+    )
+
+
+@router.get("/{workspace_id}/api-keys", response_model=list[ApiKeyRead])
+def list_workspace_api_keys(
+    ctx=Depends(require_workspace_admin),
+    db: Session = Depends(get_db),
+):
+    _, workspace, _ = ctx
+    return (
+        db.query(ApiKey)
+        .filter(ApiKey.workspace_id == workspace.id)
+        .order_by(ApiKey.id.desc())
+        .all()
+    )
+
+
+@router.delete(
+    "/{workspace_id}/api-keys/{key_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def revoke_workspace_api_key(
+    key_id: int,
+    ctx=Depends(require_workspace_admin),
+    db: Session = Depends(get_db),
+):
+    _, workspace, _ = ctx
+    api_key = (
+        db.query(ApiKey)
+        .filter(ApiKey.id == key_id, ApiKey.workspace_id == workspace.id)
+        .first()
+    )
+    if not api_key:
+        raise HTTPException(status_code=404, detail="API key not found")
+    api_key.is_active = False
+    db.commit()
+    return None
+
+
+# ---------- Workspace Audit Logs & Integration Snippets ----------
+
+@router.get("/{workspace_id}/audit-logs")
+def get_workspace_audit_logs(
+    ctx=Depends(require_workspace_admin),
+    db: Session = Depends(get_db),
+):
+    _, workspace, _ = ctx
+    logs = (
+        db.query(AuditLog)
+        .filter(AuditLog.workspace_id == workspace.id)
+        .order_by(AuditLog.timestamp.desc())
+        .limit(50)
+        .all()
+    )
+    return [
+        {
+            "user_id": log.user_id,
+            "workspace_id": log.workspace_id,
+            "request_id": log.request_id,
+            "upstream_id": log.upstream_id,
+            "resource": log.resource,
+            "action": log.action,
+            "decision": log.decision,
+            "reason": log.reason,
+            "timestamp": log.timestamp,
+        }
+        for log in logs
+    ]
+
+
+@router.get("/{workspace_id}/integration")
+def get_workspace_integration(
+    request: Request,
+    ctx=Depends(require_workspace_admin),
+    db: Session = Depends(get_db),
+):
+    _, workspace, _ = ctx
+    base_url = str(request.base_url).rstrip("/")
+    gateway_url = f"{base_url}/g/{workspace.slug or workspace.id}"
+    upstream = (
+        db.query(Upstream)
+        .filter(Upstream.workspace_id == workspace.id, Upstream.is_active.is_(True))
+        .first()
+    )
+
+    express_snippet = f"""// Express.js middleware to block direct backend access & verify CloudShield HMAC
+const crypto = require("crypto");
+
+function verifyCloudShield(req, res, next) {{
+  const secret = process.env.CLOUDSHIELD_SIGNING_SECRET;
+  const ts = req.header("X-CloudShield-Timestamp");
+  const sig = req.header("X-CloudShield-Signature");
+  const rid = req.header("X-CloudShield-Request-Id") || "";
+  if (!ts || !sig || Math.abs(Math.floor(Date.now() / 1000) - Number(ts)) > 30) {{
+    return res.status(403).json({{ error: "Direct backend access forbidden" }});
+  }}
+  const payload = `${{ts}}.${{req.method.toUpperCase()}}.${{req.path}}.${{rid}}`;
+  const expected = crypto.createHmac("sha256", secret).update(payload).digest("hex");
+  if (!crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(sig))) {{
+    return res.status(403).json({{ error: "Invalid gateway signature" }});
+  }}
+  next();
+}}
+app.use(verifyCloudShield);"""
+
+    fastapi_snippet = """# FastAPI middleware to block direct backend access & verify CloudShield HMAC
+import hmac, hashlib, os, time
+from fastapi import Request
+from fastapi.responses import JSONResponse
+
+@app.middleware("http")
+async def verify_cloudshield(request: Request, call_next):
+    secret = os.environ["CLOUDSHIELD_SIGNING_SECRET"]
+    ts = request.headers.get("X-CloudShield-Timestamp", "")
+    sig = request.headers.get("X-CloudShield-Signature", "")
+    rid = request.headers.get("X-CloudShield-Request-Id", "")
+    if not ts.isdigit() or abs(int(time.time()) - int(ts)) > 30:
+        return JSONResponse({"detail": "Direct backend access forbidden"}, status_code=403)
+    payload = f"{ts}.{request.method.upper()}.{request.url.path}.{rid}".encode()
+    expected = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, sig):
+        return JSONResponse({"detail": "Invalid gateway signature"}, status_code=403)
+    return await call_next(request)"""
+
+    return {
+        "workspace_id": workspace.id,
+        "slug": workspace.slug,
+        "gateway_url": gateway_url,
+        "active_upstream": upstream.url if upstream else None,
+        "allowed_origins": workspace.allowed_origins,
+        "signing_secret": workspace.signing_secret,
+        "express_middleware": express_snippet,
+        "fastapi_middleware": fastapi_snippet,
+    }

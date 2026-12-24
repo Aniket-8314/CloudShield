@@ -22,7 +22,7 @@ def get_me(current_user: User = Depends(get_current_user)):
 
 @router.get("/profile")
 def profile(current_user: User = Depends(get_current_user), db=Depends(get_db)):
-    check_rate_limit(current_user.id)
+    check_rate_limit(current_user.id, current_user.workspace_id or "global")
 
     allowed = check_policy(db, current_user, "/profile", "GET")
 
