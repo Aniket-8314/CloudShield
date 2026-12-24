@@ -78,6 +78,18 @@ def test_dashboard_served(client):
     assert resp.status_code == 200
     assert "CloudShield" in resp.text
 
+    home = client.get("/")
+    assert home.status_code == 200
+    assert "Request Pipeline" in home.text
+
+    guide = client.get("/guide")
+    assert guide.status_code == 200
+    assert "Step-by-Step Setup Guide" in guide.text
+
+    status_resp = client.get("/api/status")
+    assert status_resp.status_code == 200
+    assert status_resp.json()["status"] == "running"
+
 
 def test_self_serve_workspace_api_key_wildcard_policy_and_hmac_proxy(client, db_session):
     user, headers = _create_user_headers(db_session, "founder")

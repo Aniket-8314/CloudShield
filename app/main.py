@@ -107,11 +107,28 @@ app.include_router(badges_router)
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
-@app.get("/")
-async def root():
+@app.get("/", include_in_schema=False)
+async def home():
+    return FileResponse(
+        STATIC_DIR / "home.html",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/guide", include_in_schema=False)
+async def guide():
+    return FileResponse(
+        STATIC_DIR / "home.html",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/api/status")
+async def api_status():
     return {
         "service": "CloudShield",
         "status": "running",
+        "home": "/",
         "dashboard": "/dashboard",
         "docs": "/docs",
     }

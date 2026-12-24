@@ -129,7 +129,80 @@
       background: var(--badge-bg); color: var(--accent-2); border: 1px solid var(--badge-border);
       letter-spacing: 0.02em;
     }
-    .container { max-width: 1160px; margin: 28px auto 48px; padding: 0 20px; }
+    .container { max-width: 1380px; margin: 22px auto 48px; padding: 0 22px; }
+    .app-layout {
+      display: grid;
+      grid-template-columns: 256px minmax(0, 1fr);
+      gap: 22px;
+      align-items: start;
+    }
+    .sidebar {
+      position: sticky;
+      top: 82px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 12px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      max-height: calc(100vh - 104px);
+      overflow-y: auto;
+    }
+    .nav-group {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 14px 10px 6px;
+    }
+    .nav-group:first-child { margin-top: 2px; }
+    .tabs { display: flex; flex-direction: column; gap: 4px; margin-bottom: 0; }
+    .tab {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      padding: 10px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+      text-align: left;
+      text-decoration: none;
+      transition: all 0.16s ease;
+    }
+    .tab svg { width: 16px; height: 16px; flex-shrink: 0; opacity: 0.85; }
+    .tab:hover {
+      color: var(--heading);
+      background: var(--panel-2);
+      border-color: var(--border);
+    }
+    .tab.active {
+      background: linear-gradient(135deg, var(--accent), var(--accent-hover));
+      color: #ffffff;
+      border-color: transparent;
+      box-shadow: 0 6px 18px rgba(59, 130, 246, 0.28);
+    }
+    .tab.active svg { opacity: 1; }
+    .workspace-content { min-width: 0; }
+    .sidebar-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 12px 6px;
+    }
+    .nav-link {
+      display: flex; align-items: center; gap: 10px;
+      padding: 9px 12px; border-radius: 10px;
+      font-size: 13px; font-weight: 600; color: var(--muted);
+      text-decoration: none; transition: all 0.16s ease;
+    }
+    .nav-link svg { width: 16px; height: 16px; flex-shrink: 0; }
+    .nav-link:hover { color: var(--heading); background: var(--panel-2); }
     .card {
       background: var(--panel);
       border: 1px solid var(--border);
@@ -193,18 +266,11 @@
       color: var(--heading);
     }
     .theme-toggle svg { width: 17px; height: 17px; }
-    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
-    .tab {
-      background: var(--panel); border: 1px solid var(--border); color: var(--muted);
-      padding: 9px 14px; border-radius: 10px; cursor: pointer; font-weight: 600; font-size: 13px;
-      transition: all 0.16s ease;
+    a.header-link {
+      font-size: 13px; font-weight: 600; color: var(--muted); text-decoration: none;
+      padding: 6px 11px; border-radius: 8px; border: 1px solid transparent; transition: all 0.15s ease;
     }
-    .tab:hover { color: var(--heading); border-color: var(--border-strong); }
-    .tab.active {
-      background: linear-gradient(135deg, var(--accent), var(--accent-hover));
-      color: #ffffff; border-color: transparent;
-      box-shadow: 0 6px 18px rgba(59, 130, 246, 0.28);
-    }
+    a.header-link:hover { color: var(--heading); background: var(--panel-2); border-color: var(--border); }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { text-align: left; padding: 11px 10px; border-bottom: 1px solid var(--border); }
     tbody tr:hover { background: var(--row-hover); }
@@ -252,6 +318,12 @@
       padding: 12px; border-radius: 10px; background: var(--code-bg); border: 1px solid var(--border);
     }
     .key-box code { border: none; padding: 0; background: transparent; flex: 1; word-break: break-all; }
+    @media (max-width: 900px) {
+      .app-layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; max-height: none; }
+      .tabs { flex-direction: row; flex-wrap: wrap; }
+      .tab { width: auto; }
+    }
     @media (max-width: 640px) {
       header { padding: 12px 16px; gap: 10px; flex-wrap: wrap; }
       .container { padding: 0 12px; margin-top: 18px; }
@@ -261,11 +333,14 @@
 </head>
 <body>
   <header>
-    <div class="brand">
-      <span>🛡️ CloudShield</span>
+    <a class="brand" href="/" style="text-decoration:none; color:var(--heading);">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent-2)" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+      <span>CloudShield</span>
       <span class="badge">Zero-Trust Gateway</span>
-    </div>
+    </a>
     <div class="row">
+      <a class="header-link" href="/">Home &amp; Docs</a>
+      <a class="header-link" href="/docs">Swagger API</a>
       <button id="themeToggle" type="button" class="secondary theme-toggle" onclick="toggleTheme()" title="Switch to light mode" aria-label="Switch to light mode"></button>
       <span id="userBadge" class="muted"></span>
       <button id="logoutBtn" class="secondary small hidden" onclick="logout()">Logout</button>
@@ -299,34 +374,82 @@
       </div>
     </div>
 
-    <!-- APP SECTION -->
+    <!-- APP SECTION: LEFT SIDEBAR + RIGHT WORKSPACE CONTENT -->
     <div id="appView" class="hidden">
-      <div class="card">
-        <div class="row" style="justify-content: space-between;">
-          <div style="flex: 1; min-width: 240px;">
-            <label>Active Workspace</label>
-            <select id="workspaceSelect" onchange="selectWorkspace(this.value)"></select>
+      <div class="app-layout">
+        <aside class="sidebar" aria-label="Dashboard navigation">
+          <div class="nav-group">Workspace</div>
+          <div class="tabs">
+            <button type="button" class="tab active" onclick="switchTab('tabWorkspaces', this)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              <span>Create / Settings</span>
+            </button>
+            <button type="button" class="tab" onclick="switchTab('tabUpstream', this)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+              <span>Backend Origin</span>
+            </button>
+            <button type="button" class="tab" onclick="switchTab('tabMembers', this)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              <span>Members</span>
+            </button>
           </div>
-          <div style="flex: 2; min-width: 280px;">
-            <label>Your Gateway Base URL (use this in Vercel instead of raw backend URL)</label>
-            <div class="row">
-              <code id="gatewayUrlBox" style="padding: 10px 12px; flex: 1;">—</code>
-              <button class="secondary small" onclick="copyText(document.getElementById('gatewayUrlBox').textContent)">Copy</button>
+
+          <div class="nav-group">Security</div>
+          <div class="tabs">
+            <button type="button" class="tab" onclick="switchTab('tabPolicies', this)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <span>Route Policies</span>
+            </button>
+            <button type="button" class="tab" onclick="switchTab('tabApiKeys', this)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+              <span>API Keys</span>
+            </button>
+            <button type="button" class="tab" onclick="switchTab('tabIntegration', this)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+              <span>Anti-Bypass (HMAC)</span>
+            </button>
+            <button type="button" class="tab" onclick="switchTab('tabSecurity', this)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              <span>Security Check</span>
+            </button>
+          </div>
+
+          <div class="nav-group">Observability</div>
+          <div class="tabs">
+            <button type="button" class="tab" onclick="switchTab('tabAudit', this)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+              <span>Analytics &amp; Audit</span>
+            </button>
+          </div>
+
+          <div class="sidebar-divider"></div>
+          <div class="nav-group">Resources</div>
+          <a class="nav-link" href="/">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            <span>Home &amp; Docs</span>
+          </a>
+          <a class="nav-link" href="/docs">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            <span>Swagger API Docs</span>
+          </a>
+        </aside>
+
+        <div class="workspace-content">
+          <div class="card">
+            <div class="row" style="justify-content: space-between;">
+              <div style="flex: 1; min-width: 240px;">
+                <label>Active Workspace</label>
+                <select id="workspaceSelect" onchange="selectWorkspace(this.value)" style="margin-bottom:0;"></select>
+              </div>
+              <div style="flex: 2; min-width: 280px;">
+                <label>Your Gateway Base URL (use this in Vercel instead of raw backend URL)</label>
+                <div class="row">
+                  <code id="gatewayUrlBox" style="padding: 10px 12px; flex: 1;">—</code>
+                  <button class="secondary small" onclick="copyText(document.getElementById('gatewayUrlBox').textContent)">Copy</button>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      </div>
-
-      <div class="tabs">
-        <div class="tab active" onclick="switchTab('tabWorkspaces', this)">1. Create / Settings</div>
-        <div class="tab" onclick="switchTab('tabUpstream', this)">2. Backend Origin</div>
-        <div class="tab" onclick="switchTab('tabPolicies', this)">3. Route Policies</div>
-        <div class="tab" onclick="switchTab('tabApiKeys', this)">4. API Keys</div>
-        <div class="tab" onclick="switchTab('tabIntegration', this)">5. Anti-Bypass (HMAC)</div>
-        <div class="tab" onclick="switchTab('tabMembers', this)">6. Members</div>
-        <div class="tab" onclick="switchTab('tabAudit', this)">7. Analytics &amp; Audit</div>
-        <div class="tab" onclick="switchTab('tabSecurity', this)">8. Security Check</div>
-      </div>
 
       <!-- TAB 1: WORKSPACES -->
       <div id="tabWorkspaces" class="tabPanel grid grid-2">
@@ -602,7 +725,9 @@
           <p class="muted">Click <strong>Run Security Check</strong> to audit this workspace live.</p>
         </div>
       </div>
-    </div>
+        </div><!-- /.workspace-content -->
+      </div><!-- /.app-layout -->
+    </div><!-- /#appView -->
   </div>
 
   <script>

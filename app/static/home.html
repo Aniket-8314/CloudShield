@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CloudShield — Home &amp; Documentation</title>
+  <style>
+    :root, [data-theme="dark"] {
+      --bg: #060b18;
+      --bg-glow-1: rgba(56, 189, 248, 0.14);
+      --bg-glow-2: rgba(99, 102, 241, 0.16);
+      --grid-color: rgba(96, 165, 250, 0.065);
+      --header-bg: rgba(6, 11, 24, 0.82);
+      --sidebar-bg: rgba(10, 16, 33, 0.72);
+      --panel: rgba(15, 23, 42, 0.84);
+      --panel-2: rgba(24, 35, 64, 0.86);
+      --border: rgba(96, 130, 196, 0.24);
+      --border-strong: rgba(56, 189, 248, 0.45);
+      --text: #dce5ff;
+      --heading: #f8fbff;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --accent-2: #22d3ee;
+      --badge-bg: rgba(34, 211, 238, 0.12);
+      --badge-border: rgba(34, 211, 238, 0.34);
+      --code-bg: #070c1a;
+      --code-text: #22d3ee;
+      --pre-text: #d7e4ff;
+      --ok-bg: rgba(34, 197, 94, 0.14);
+      --ok-text: #86efac;
+      --warn-bg: rgba(245, 158, 11, 0.14);
+      --warn-text: #fcd34d;
+      --danger-bg: rgba(239, 68, 68, 0.14);
+      --danger-text: #fca5a5;
+      --shadow: 0 14px 36px rgba(0, 0, 0, 0.34);
+    }
+
+    [data-theme="light"] {
+      --bg: #f3f6fc;
+      --bg-glow-1: rgba(59, 130, 246, 0.13);
+      --bg-glow-2: rgba(14, 165, 233, 0.11);
+      --grid-color: rgba(37, 99, 235, 0.075);
+      --header-bg: rgba(255, 255, 255, 0.86);
+      --sidebar-bg: rgba(255, 255, 255, 0.78);
+      --panel: rgba(255, 255, 255, 0.92);
+      --panel-2: #f1f5fb;
+      --border: rgba(15, 23, 42, 0.12);
+      --border-strong: rgba(37, 99, 235, 0.45);
+      --text: #1e293b;
+      --heading: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-2: #0284c7;
+      --badge-bg: rgba(2, 132, 199, 0.1);
+      --badge-border: rgba(2, 132, 199, 0.28);
+      --code-bg: #eef3fb;
+      --code-text: #0369a1;
+      --pre-text: #e2e8f0;
+      --ok-bg: rgba(22, 163, 74, 0.12);
+      --ok-text: #15803d;
+      --warn-bg: rgba(217, 119, 6, 0.12);
+      --warn-text: #b45309;
+      --danger-bg: rgba(220, 38, 38, 0.1);
+      --danger-text: #b91c1c;
+      --shadow: 0 12px 30px rgba(15, 23, 42, 0.07);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "Inter", "Plus Jakarta Sans", "Segoe UI", ui-sans-serif, system-ui, -apple-system, Roboto, sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(circle at 86% 6%, var(--bg-glow-1), transparent 36%),
+        radial-gradient(circle at 12% 92%, var(--bg-glow-2), transparent 38%),
+        linear-gradient(to right, var(--grid-color) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-color) 1px, transparent 1px);
+      background-size: auto, auto, 42px 42px, 42px 42px;
+      background-attachment: fixed;
+      color: var(--text);
+      line-height: 1.62;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    header {
+      position: sticky; top: 0; z-index: 30;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 13px 26px;
+      background: var(--header-bg);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .brand {
+      display: flex; align-items: center; gap: 10px;
+      font-weight: 800; font-size: 18px; letter-spacing: -0.02em;
+      color: var(--heading); text-decoration: none;
+    }
+    .badge {
+      font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+      background: var(--badge-bg); color: var(--accent-2); border: 1px solid var(--badge-border);
+    }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    a.btn, button.btn {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 9px 15px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      text-decoration: none; cursor: pointer; border: none; font-family: inherit;
+      transition: transform 0.1s ease, filter 0.15s ease, background-color 0.2s ease;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-hover)); color: #fff;
+      box-shadow: 0 6px 18px rgba(59, 130, 246, 0.25);
+    }
+    .btn-secondary {
+      background: var(--panel-2); color: var(--heading); border: 1px solid var(--border);
+    }
+    .btn:hover { filter: brightness(1.08); }
+    .theme-toggle {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 34px; height: 34px; padding: 0; border-radius: 999px;
+      background: var(--panel-2); color: var(--heading); border: 1px solid var(--border); cursor: pointer;
+    }
+    .theme-toggle svg { width: 17px; height: 17px; }
+
+    /* Two-column Documentation Layout */
+    .docs-shell {
+      display: grid;
+      grid-template-columns: 268px minmax(0, 1fr);
+      max-width: 1380px;
+      margin: 0 auto;
+      gap: 28px;
+      padding: 24px 24px 64px;
+      align-items: start;
+    }
+    aside.toc {
+      position: sticky;
+      top: 84px;
+      background: var(--sidebar-bg);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 14px;
+      backdrop-filter: blur(10px);
+      max-height: calc(100vh - 108px);
+      overflow-y: auto;
+    }
+    .toc-group {
+      font-size: 10.5px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.08em; color: var(--muted);
+      margin: 14px 10px 6px;
+    }
+    .toc-group:first-child { margin-top: 2px; }
+    .toc a {
+      display: block; padding: 7px 10px; border-radius: 8px;
+      font-size: 13px; font-weight: 500; color: var(--muted);
+      text-decoration: none; transition: all 0.15s ease;
+    }
+    .toc a:hover { color: var(--heading); background: var(--panel-2); }
+    .toc a.active {
+      color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent-hover));
+      font-weight: 600;
+    }
+
+    main { min-width: 0; }
+    section {
+      scroll-margin-top: 84px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+    }
+    .hero {
+      padding: 36px 32px;
+      background: linear-gradient(145deg, var(--panel), var(--panel-2));
+      border-color: var(--border-strong);
+    }
+    h1 {
+      margin: 10px 0 12px; font-size: clamp(28px, 4vw, 40px);
+      line-height: 1.15; letter-spacing: -0.03em; color: var(--heading);
+    }
+    h2 {
+      margin: 0 0 12px; font-size: 22px; letter-spacing: -0.02em; color: var(--heading);
+      padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    h3 { margin: 22px 0 8px; font-size: 16px; color: var(--heading); }
+    p { margin: 0 0 12px; }
+    .lead { font-size: 16px; color: var(--muted); max-width: 72ch; }
+    .muted { color: var(--muted); font-size: 13px; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+    .mini-card {
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px;
+    }
+    .mini-card h4 { margin: 0 0 6px; font-size: 14px; color: var(--heading); }
+    .mini-card p { margin: 0; font-size: 13px; color: var(--muted); }
+
+    /* Pipeline steps */
+    .pipeline {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 10px;
+      margin: 16px 0 4px;
+    }
+    .stage {
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 11px; padding: 12px; position: relative;
+    }
+    .stage .num {
+      display: inline-block; font-size: 10px; font-weight: 800;
+      padding: 2px 7px; border-radius: 999px;
+      background: var(--badge-bg); color: var(--accent-2); margin-bottom: 5px;
+    }
+    .stage strong { display: block; font-size: 13px; color: var(--heading); margin-bottom: 3px; }
+    .stage span { font-size: 12px; color: var(--muted); }
+
+    /* Numbered guide steps */
+    .step-block {
+      border-left: 3px solid var(--accent);
+      padding-left: 18px;
+      margin: 18px 0 24px;
+    }
+    .step-tag {
+      display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--accent-2); margin-bottom: 4px;
+    }
+
+    /* Callouts */
+    .callout {
+      border-radius: 12px; padding: 13px 16px; margin: 14px 0; font-size: 13.5px;
+      border: 1px solid var(--border); background: var(--panel-2);
+    }
+    .callout.warn { background: var(--warn-bg); color: var(--warn-text); border-color: rgba(245, 158, 11, 0.35); }
+    .callout.ok { background: var(--ok-bg); color: var(--ok-text); border-color: rgba(34, 197, 94, 0.35); }
+    .callout.danger { background: var(--danger-bg); color: var(--danger-text); border-color: rgba(239, 68, 68, 0.35); }
+
+    /* Code */
+    code, pre {
+      font-family: "JetBrains Mono", "Fira Code", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      border-radius: 8px;
+    }
+    code {
+      background: var(--code-bg); color: var(--code-text);
+      padding: 2px 6px; font-size: 12.5px; border: 1px solid var(--border);
+    }
+    .code-wrap { position: relative; margin: 10px 0 14px; }
+    pre {
+      background: #070c1a; color: var(--pre-text); border: 1px solid var(--border);
+      padding: 16px; overflow-x: auto; font-size: 12.5px; line-height: 1.55; margin: 0;
+    }
+    .copy-btn {
+      position: absolute; top: 8px; right: 8px;
+      padding: 5px 10px; font-size: 11px; font-weight: 600; border-radius: 7px;
+      background: rgba(30, 41, 59, 0.9); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.3);
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: rgba(59, 130, 246, 0.85); color: #fff; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; margin: 12px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+    .pill {
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    }
+    .pill-get { background: var(--ok-bg); color: var(--ok-text); }
+    .pill-post { background: var(--badge-bg); color: var(--accent-2); }
+    .pill-put { background: var(--warn-bg); color: var(--warn-text); }
+    .pill-del { background: var(--danger-bg); color: var(--danger-text); }
+
+    ul, ol { margin: 8px 0 12px; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+
+    @media (max-width: 920px) {
+      .docs-shell { grid-template-columns: 1fr; padding: 16px 14px 48px; }
+      aside.toc { position: static; max-height: none; }
+      section, .hero { padding: 20px; }
+      header { padding: 12px 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent-2)" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+      <span>CloudShield</span>
+      <span class="badge">Docs &amp; Guide</span>
+    </a>
+    <div class="row">
+      <a class="btn btn-secondary" href="/docs">Swagger API</a>
+      <a class="btn btn-primary" href="/dashboard">Open Dashboard →</a>
+      <button id="themeToggle" type="button" class="theme-toggle" onclick="toggleTheme()" title="Switch theme" aria-label="Switch theme"></button>
+    </div>
+  </header>
+
+  <div class="docs-shell">
+    <!-- LEFT NAVIGATION SIDEBAR -->
+    <aside class="toc" aria-label="Documentation navigation">
+      <div class="toc-group">Overview</div>
+      <a href="#overview" class="active">Welcome &amp; Purpose</a>
+      <a href="#architecture">Request Pipeline</a>
+      <a href="#vs-jwt">CloudShield vs Plain JWT</a>
+
+      <div class="toc-group">Getting Started</div>
+      <a href="#quickstart">Step-by-Step Setup</a>
+      <a href="#rollout">Zero-Downtime Rollout</a>
+      <a href="#alerts-setup">Telegram &amp; Discord Alerts</a>
+
+      <div class="toc-group">Features in Detail</div>
+      <a href="#security-features">Zero-Trust Security</a>
+      <a href="#resilience-features">Resilience &amp; Caching</a>
+      <a href="#observability-features">Analytics, Audit &amp; Badge</a>
+
+      <div class="toc-group">Reference</div>
+      <a href="#headers-codes">Headers &amp; Status Codes</a>
+      <a href="#api-reference">REST API Reference</a>
+      <a href="#self-host">Self-Hosting Guide</a>
+      <a href="#faq">Troubleshooting &amp; FAQ</a>
+    </aside>
+
+    <!-- RIGHT MAIN DOCUMENTATION CONTENT -->
+    <main>
+      <section id="overview" class="hero">
+        <span class="badge">Free &amp; Open Source · Zero-Trust Gateway-as-a-Service</span>
+        <h1>Protect Every Backend Behind One Smart Security Gate.</h1>
+        <p class="lead">
+          <strong>CloudShield</strong> sits between your frontend (Vercel, React, Next.js, mobile app) and your backend APIs (Render, Railway, VPS). It enforces authentication, instant revocation, workspace-scoped rate limits, wildcard RBAC policies, SSRF protection, HMAC anti-bypass signing, caching, circuit breaking, Fail2Ban, attack alerts, and centralized audit logs — completely free to self-host.
+        </p>
+        <div class="row" style="margin-top: 20px;">
+          <a class="btn btn-primary" href="/dashboard">Launch Developer Dashboard →</a>
+          <a class="btn btn-secondary" href="#quickstart">Read Setup Guide</a>
+          <a class="btn btn-secondary" href="/docs">Interactive API Docs</a>
+        </div>
+        <div class="grid-3" style="margin-top: 24px;">
+          <div class="mini-card">
+            <h4>Multi-Tenant Workspaces</h4>
+            <p>Protect multiple projects (e.g., CivicLens, Portfolio API, SaaS app) from a single dashboard with strict isolation.</p>
+          </div>
+          <div class="mini-card">
+            <h4>Anti-Bypass HMAC Lock</h4>
+            <p>Every proxied call is signed with HMAC-SHA256 so attackers cannot hit your Render backend directly.</p>
+          </div>
+          <div class="mini-card">
+            <h4>Free-Tier Friendly</h4>
+            <p>Redis GET caching saves DB quota, circuit breakers protect slow backends, and keep-alive pings prevent cold starts.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="architecture">
+        <h2>Request Pipeline (11 Defense Layers)</h2>
+        <p>Every request arriving at <code>/g/&lt;workspace-slug&gt;/&lt;path&gt;</code> flows through these ordered layers before reaching your backend:</p>
+        <div class="pipeline">
+          <div class="stage"><span class="num">01</span><strong>Trace &amp; Size Cap</strong><span>Generates UUID <code>X-Request-Id</code> and rejects payloads over <code>6 MiB</code> (<code>413</code>).</span></div>
+          <div class="stage"><span class="num">02</span><strong>Kill Switch</strong><span>If Maintenance Mode is ON, immediately returns <code>503</code>.</span></div>
+          <div class="stage"><span class="num">03</span><strong>Mini Fail2Ban</strong><span>Fast-blocks temporarily banned IPs in Redis (<code>403</code>) before touching Postgres.</span></div>
+          <div class="stage"><span class="num">04</span><strong>Workspace CORS</strong><span>Checks browser <code>Origin</code> against your exact allowlist (no trailing slash).</span></div>
+          <div class="stage"><span class="num">05</span><strong>Auth &amp; Revocation</strong><span>Verifies hashed <code>X-API-Key</code> or Bearer JWT + live DB membership.</span></div>
+          <div class="stage"><span class="num">06</span><strong>Redis Rate Limit</strong><span>Per-workspace fixed-window counter. Returns <code>429</code> or fail-closed <code>503</code>.</span></div>
+          <div class="stage"><span class="num">07</span><strong>RBAC Policy Engine</strong><span>Priority-ordered wildcard rules (<code>/api/*</code>, <code>*</code>). Default-deny!</span></div>
+          <div class="stage"><span class="num">08</span><strong>GET Response Cache</strong><span>Serves cached <code>200</code> GET responses from Redis (<code>X-Cache: HIT</code>).</span></div>
+          <div class="stage"><span class="num">09</span><strong>Circuit Breaker</strong><span><code>CLOSED → OPEN → HALF_OPEN</code>; auto-fails over to Backup URL if set.</span></div>
+          <div class="stage"><span class="num">10</span><strong>SSRF + HMAC Sign</strong><span>Blocks private IPs &amp; cross-host redirects, strips unsafe headers, signs request.</span></div>
+          <div class="stage"><span class="num">11</span><strong>Audit &amp; Alerts</strong><span>Writes SQL audit record with <code>request_id</code> and fires Discord/Telegram alerts.</span></div>
+        </div>
+      </section>
+
+      <section id="vs-jwt">
+        <h2>How CloudShield Differs From Plain FastAPI + JWT</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Concern</th><th>Plain FastAPI + JWT</th><th>With CloudShield in Front</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Bot &amp; Flood Traffic</strong></td><td>Every request hits your app server &amp; Postgres DB first.</td><td>Redis stops floods at the gate (<code>429</code>) and fails closed (<code>503</code>).</td></tr>
+              <tr><td><strong>Multiple Apps</strong></td><td>You rewrite rate limiting, CORS, logging &amp; API keys in every repo.</td><td>One dashboard governs all apps with isolated workspaces.</td></tr>
+              <tr><td><strong>Instant Revocation</strong></td><td>Stolen JWTs remain valid until <code>exp</code>.</td><td>Revoking a member or API key blocks the very next request.</td></tr>
+              <tr><td><strong>Direct Bypass</strong></td><td>Anyone who finds your backend URL calls it directly.</td><td>HMAC signing rejects direct calls with <code>403</code>.</td></tr>
+              <tr><td><strong>SSRF &amp; Header Safety</strong></td><td>Manual per-endpoint hardening required.</td><td>CIDR blocklist, HTTPS-only in prod, redirect check &amp; header allowlist.</td></tr>
+              <tr><td><strong>Audit &amp; Alerts</strong></td><td>Custom logging table per service.</td><td>Centralized audit trail, CSV export, analytics chart &amp; attack alerts.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout ok">
+          <strong>Simple analogy:</strong> Your backend's FastAPI + JWT is the <em>lock on one apartment door</em>. CloudShield is the <em>security gate at the front of the whole building</em>.
+        </div>
+      </section>
+
+      <section id="quickstart">
+        <h2>Step-by-Step Setup Guide (How to Access &amp; Connect Any Project)</h2>
+
+        <div class="step-block">
+          <span class="step-tag">Step 1 · Account &amp; Workspace</span>
+          <h3>Create an Account &amp; Workspace in <code>/dashboard</code></h3>
+          <ol>
+            <li>Open <a href="/dashboard" style="color:var(--accent-2)">/dashboard</a> and register a developer account, then sign in.</li>
+            <li>In the left sidebar, open <strong>Create / Settings</strong> and fill out <strong>Create New Workspace</strong>:
+              <ul>
+                <li><strong>Workspace Name:</strong> e.g. <code>CivicLens</code></li>
+                <li><strong>URL Slug:</strong> lowercase letters/hyphens only, e.g. <code>civiclens</code> (becomes <code>/g/civiclens</code>)</li>
+                <li><strong>Allowed Frontend Origins:</strong> your exact frontend origin(s), comma-separated — e.g. <code>https://civiclens-profile.vercel.app</code> (trailing slashes are stripped automatically).</li>
+                <li><strong>Rate Limit:</strong> e.g. <code>60</code> requests/minute.</li>
+              </ul>
+            </li>
+            <li>If your backend has its <strong>own JWT user login</strong> (like CivicLens sending <code>Authorization: Bearer ...</code>), check ✅ <strong>Forward <code>Authorization</code> header to backend</strong> in <em>Active Workspace Settings</em> and click <strong>Save Settings</strong>.</li>
+          </ol>
+        </div>
+
+        <div class="step-block">
+          <span class="step-tag">Step 2 · Backend Origin</span>
+          <h3>Register Your Primary (and Optional Backup) Backend URL</h3>
+          <ol>
+            <li>Open <strong>Backend Origin</strong> in the left sidebar.</li>
+            <li>Paste your live backend URL (e.g. <code>https://my-backend.onrender.com</code>) and click <strong>Save Backend URL</strong>.</li>
+            <li>CloudShield verifies DNS resolution and rejects private/metadata IPs (SSRF protection) as well as plain <code>http://</code> in production.</li>
+            <li><em>(Optional)</em> Add a <strong>Backup Upstream URL</strong> in <em>Create / Settings</em> for automatic failover whenever the primary circuit breaker trips <code>OPEN</code>.</li>
+          </ol>
+        </div>
+
+        <div class="step-block">
+          <span class="step-tag">Step 3 · Route Policies</span>
+          <h3>Configure Default-Deny RBAC Policies</h3>
+          <p>CloudShield is <strong>default-deny</strong>: nothing passes until an <code>ALLOW</code> policy matches the caller's role, HTTP method, and path. Rules are evaluated in <strong>descending priority order</strong> (higher number wins first).</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Name</th><th>Role</th><th>Method</th><th>Resource</th><th>Effect</th><th>Priority</th></tr></thead>
+              <tbody>
+                <tr><td>Block admin routes</td><td><code>member</code></td><td><code>*</code></td><td><code>/admin/*</code></td><td><code>DENY</code></td><td><code>20</code></td></tr>
+                <tr><td>Allow app API</td><td><code>member</code></td><td><code>*</code></td><td><code>/*</code></td><td><code>ALLOW</code></td><td><code>10</code></td></tr>
+                <tr><td>Allow read-only stats</td><td><code>viewer</code></td><td><code>GET</code></td><td><code>/analytics/*</code></td><td><code>ALLOW</code></td><td><code>10</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="step-block">
+          <span class="step-tag">Step 4 · API Keys</span>
+          <h3>Generate a Hashed <code>cs_live_...</code> API Key</h3>
+          <ol>
+            <li>Open <strong>API Keys</strong> in the sidebar, enter a name (e.g. <code>vercel-frontend</code>), choose a role matching your policy (e.g. <code>member</code>), and set <strong>Expires In (days)</strong> (recommended: <code>90</code>).</li>
+            <li>Click <strong>Generate Key</strong>. A <strong>one-time pop-up modal</strong> appears with a <strong>Copy Key</strong> button.</li>
+            <li>Copy it immediately! CloudShield stores only the SHA-256 hash — the full key is <strong>never shown again</strong> after you close the modal.</li>
+          </ol>
+          <div class="callout warn">
+            <strong>Security tip:</strong> If your frontend runs server-side (e.g. Next.js Route Handlers / Server Actions), keep the key in a <em>server-only</em> env var. For pure browser SPAs (Vite/React), assign a low-privilege role (e.g. <code>member</code>) and keep high-privilege routes protected with your backend's own user JWT + <code>DENY</code> policies.
+          </div>
+        </div>
+
+        <div class="step-block">
+          <span class="step-tag">Step 5 · Anti-Bypass HMAC</span>
+          <h3>Lock Your Backend So Direct Requests Are Blocked</h3>
+          <ol>
+            <li>Open <strong>Anti-Bypass (HMAC)</strong> in the sidebar and copy your <code>CLOUDSHIELD_SIGNING_SECRET</code> (<code>whsec_...</code>).</li>
+            <li>Add <code>CLOUDSHIELD_SIGNING_SECRET</code> as an environment variable on your backend host (e.g. Render).</li>
+            <li>Click <strong>Copy</strong> on either the <strong>FastAPI</strong> or <strong>Express.js</strong> middleware snippet and add it to your backend entry file:</li>
+          </ol>
+          <p class="muted" style="margin-bottom:4px;"><strong>FastAPI (Python)</strong></p>
+          <div class="code-wrap">
+            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+            <pre>import hmac, hashlib, os, time
+from fastapi import Request
+from fastapi.responses import JSONResponse
+
+@app.middleware("http")
+async def verify_cloudshield(request: Request, call_next):
+    if request.url.path == "/health" or request.method == "OPTIONS":
+        return await call_next(request)
+    secret = os.environ["CLOUDSHIELD_SIGNING_SECRET"]
+    ts = request.headers.get("X-CloudShield-Timestamp", "")
+    sig = request.headers.get("X-CloudShield-Signature", "")
+    rid = request.headers.get("X-CloudShield-Request-Id", "")
+    if not ts.isdigit() or abs(int(time.time()) - int(ts)) > 30:
+        return JSONResponse({"detail": "Direct backend access forbidden"}, status_code=403)
+    payload = f"{ts}.{request.method.upper()}.{request.url.path}.{rid}".encode("utf-8")
+    expected = hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, sig):
+        return JSONResponse({"detail": "Invalid gateway signature"}, status_code=403)
+    return await call_next(request)</pre>
+          </div>
+          <p class="muted" style="margin-bottom:4px;"><strong>Express.js (Node)</strong></p>
+          <div class="code-wrap">
+            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+            <pre>const crypto = require("crypto");
+
+function verifyCloudShield(req, res, next) {
+  if (req.path === "/health" || req.method === "OPTIONS") return next();
+  const secret = process.env.CLOUDSHIELD_SIGNING_SECRET;
+  const ts = req.header("X-CloudShield-Timestamp");
+  const sig = req.header("X-CloudShield-Signature");
+  const rid = req.header("X-CloudShield-Request-Id") || "";
+  if (!ts || !sig || Math.abs(Math.floor(Date.now() / 1000) - Number(ts)) > 30) {
+    return res.status(403).json({ error: "Direct backend access forbidden" });
+  }
+  const payload = `${ts}.${req.method.toUpperCase()}.${req.path}.${rid}`;
+  const expected = crypto.createHmac("sha256", secret).update(payload).digest("hex");
+  if (!crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(sig))) {
+    return res.status(403).json({ error: "Invalid gateway signature" });
+  }
+  next();
+}
+app.use(verifyCloudShield);</pre>
+          </div>
+        </div>
+
+        <div class="step-block">
+          <span class="step-tag">Step 6 · Frontend Connection</span>
+          <h3>Point Your Frontend to CloudShield</h3>
+          <p>Update your frontend environment variables (e.g. on Vercel) and redeploy:</p>
+          <div class="code-wrap">
+            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+            <pre>VITE_API_URL=https://&lt;your-cloudshield&gt;.onrender.com/g/&lt;your-slug&gt;
+VITE_API_KEY=&lt;your-cs_live-key&gt;</pre>
+          </div>
+          <p class="muted" style="margin-bottom:4px;"><strong>Axios Interceptor Example</strong></p>
+          <div class="code-wrap">
+            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+            <pre>import axios from 'axios';
+
+const api = axios.create({ baseURL: import.meta.env.VITE_API_URL });
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('token');
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (import.meta.env.VITE_API_KEY) {
+    config.headers['X-API-Key'] = import.meta.env.VITE_API_KEY;
+  }
+  return config;
+});
+export default api;</pre>
+          </div>
+        </div>
+
+        <div class="step-block">
+          <span class="step-tag">Step 7 · Verify</span>
+          <h3>Test Direct Block &amp; Run Security Score</h3>
+          <div class="code-wrap">
+            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+            <pre># Direct bypass MUST return 403 Forbidden:
+curl.exe -i "https://&lt;your-backend&gt;.onrender.com/"
+
+# Gateway request MUST return 200 OK:
+curl.exe -i "https://&lt;your-cloudshield&gt;.onrender.com/g/&lt;slug&gt;/" -H "X-API-Key: &lt;your-key&gt;"</pre>
+          </div>
+          <p>Finally, open <strong>Security Check</strong> in the sidebar and click <strong>Run Security Check</strong> to confirm your live posture score (aim for <strong>Grade A / 90+</strong>).</p>
+        </div>
+      </section>
+
+      <section id="rollout">
+        <h2>Zero-Downtime Rollout Order</h2>
+        <div class="callout danger">
+          <strong>Never enable HMAC blocking on your backend <em>before</em> your frontend points to CloudShield!</strong> Doing so blocks live users with <code>403 Direct backend access forbidden</code>.
+        </div>
+        <ol>
+          <li>Deploy CloudShield (Render Blueprint) and create your workspace, upstream, policies, and API key.</li>
+          <li>Verify <code>GET /g/&lt;slug&gt;/</code> works through CloudShield (<code>200 OK</code>).</li>
+          <li>Set <code>VITE_API_URL</code> + <code>VITE_API_KEY</code> on Vercel and redeploy your frontend; confirm the live app works.</li>
+          <li><strong>Last:</strong> set <code>CLOUDSHIELD_SIGNING_SECRET</code> on your backend host and deploy the HMAC middleware.</li>
+        </ol>
+      </section>
+
+      <section id="alerts-setup">
+        <h2>Setting Up Free Attack Alerts (Telegram &amp; Discord)</h2>
+        <div class="grid-2">
+          <div class="mini-card">
+            <h4>Telegram Bot (Free)</h4>
+            <ol style="font-size:13px; color:var(--muted); margin-top:8px;">
+              <li>Open Telegram → search <strong>@BotFather</strong> → send <code>/newbot</code> → copy Bot Token.</li>
+              <li>Open your new bot and send <code>hi</code>.</li>
+              <li>Visit <code>https://api.telegram.org/bot&lt;TOKEN&gt;/getUpdates</code> and copy <code>chat.id</code>.</li>
+              <li>Paste into <em>Attack Alert Webhook</em>:<br><code>https://api.telegram.org/bot&lt;TOKEN&gt;/sendMessage?chat_id=&lt;CHAT_ID&gt;</code></li>
+              <li>Click <strong>Save Settings</strong> → <strong>Send Test Alert</strong>.</li>
+            </ol>
+          </div>
+          <div class="mini-card">
+            <h4>Discord Webhook (Free)</h4>
+            <ol style="font-size:13px; color:var(--muted); margin-top:8px;">
+              <li>Open Discord → Server Settings → <strong>Integrations</strong> → <strong>Webhooks</strong>.</li>
+              <li>Click <strong>New Webhook</strong>, pick an alert channel, and click <strong>Copy Webhook URL</strong>.</li>
+              <li>Paste into <em>Attack Alert Webhook</em> in Tab 1 (<code>https://discord.com/api/webhooks/...</code>).</li>
+              <li>Click <strong>Save Settings</strong> → <strong>Send Test Alert</strong>.</li>
+            </ol>
+          </div>
+        </div>
+        <p class="muted" style="margin-top:12px;">Alerts trigger after reaching your configured <strong>Alert Threshold</strong> (blocked <code>401</code>/<code>403</code>/<code>429</code> events within 60 seconds) with a built-in <strong>5-minute cooldown</strong> to prevent alert spam.</p>
+      </section>
+
+      <section id="security-features">
+        <h2>Security Features in Detail</h2>
+        <div class="grid-2">
+          <div class="mini-card">
+            <h4>JWT + Live Membership Revocation</h4>
+            <p>Login JWTs carry only the user ID. Every gateway request queries <code>memberships</code> live, so removing a member immediately cuts off access with <code>403</code>.</p>
+          </div>
+          <div class="mini-card">
+            <h4>Hashed API Keys (<code>cs_live_...</code>)</h4>
+            <p>Stored solely as SHA-256 digests with constant-time <code>hmac.compare_digest</code> checks, optional expiration, last-used tracking, and instant revocation.</p>
+          </div>
+          <div class="mini-card">
+            <h4>SSRF &amp; Redirect Protection</h4>
+            <p>Blocks <code>10.0.0.0/8</code>, <code>127.0.0.0/8</code>, <code>172.16.0.0/12</code>, <code>192.168.0.0/16</code>, <code>169.254.0.0/16</code>, <code>::1/128</code>, plain HTTP in production, and cross-host <code>3xx</code> redirects (<code>502</code>).</p>
+          </div>
+          <div class="mini-card">
+            <h4>Header Allowlist &amp; 6 MiB Caps</h4>
+            <p>Strips hop-by-hop and credential headers (<code>Cookie</code>, <code>X-API-Key</code>, <code>X-Forwarded-For</code>, etc.), forwarding only safe headers. Caps request/response bodies at <code>6 MiB</code>.</p>
+          </div>
+          <div class="mini-card">
+            <h4>Mini Fail2Ban (Auto IP Ban)</h4>
+            <p>Counts repeated <code>401</code>/<code>403</code>/<code>429</code> errors per IP in Redis (60s window). Auto-bans offending IPs for your configured duration with live Unban controls.</p>
+          </div>
+          <div class="mini-card">
+            <h4>Live Security Posture Checker</h4>
+            <p>Probes your backend directly without HMAC headers and scores 6 controls out of 100 (Grade A–F), flagging exact misconfigurations and fixes.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="resilience-features">
+        <h2>Resilience &amp; Free-Tier Optimization</h2>
+        <div class="grid-2">
+          <div class="mini-card">
+            <h4>Fail-Closed Redis Rate Limiting</h4>
+            <p>Keys are isolated per workspace &amp; actor (<code>rate_limit:&lt;ws&gt;:key:&lt;id&gt;</code> or <code>user:&lt;id&gt;</code>). Returns <code>429</code> when exceeded, and fails closed (<code>503</code>) if Redis is unreachable.</p>
+          </div>
+          <div class="mini-card">
+            <h4>Redis <code>GET</code> Response Cache</h4>
+            <p>Caches <code>200 OK</code> GET responses (≤ 256 KB) in Redis with configurable TTL. Keys include workspace, path, query, role, and caller auth digest so private responses never leak.</p>
+          </div>
+          <div class="mini-card">
+            <h4>Circuit Breaker + Backup Failover</h4>
+            <p>Trips <code>OPEN</code> after 5 consecutive <code>5xx</code>/timeout errors (30s cooldown) before probing in <code>HALF_OPEN</code>. Automatically fails over to your Backup Upstream URL when configured.</p>
+          </div>
+          <div class="mini-card">
+            <h4>Cold-Start Warmer &amp; Kill Switch</h4>
+            <p>Optional 12-minute keep-alive ping keeps free-tier Render backends awake (plus <strong>Warm Up Now</strong> latency check). Toggle <strong>Maintenance Mode</strong> to return <code>503</code> instantaneously.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="observability-features">
+        <h2>Analytics, Audit Trail &amp; README Badge</h2>
+        <ul>
+          <li><strong>KPI Summary &amp; 12-Hour Chart:</strong> Live counts for Total Requests, Allowed, Blocked (<code>401</code>/<code>403</code>), Rate-Limited (<code>429</code>), and Cache Hits, plus top requested routes.</li>
+          <li><strong>Searchable Audit Logs &amp; CSV Export:</strong> Filter by <code>ALLOW</code>/<code>DENY</code>, search across resource paths, <code>request_id</code>, and reasons, or export up to 1,000 rows to CSV.</li>
+          <li><strong>Embeddable SVG Badge:</strong> Drop <code>/badge/&lt;slug&gt;.svg</code> into your GitHub README to show <code>CloudShield | Grade A (100)</code> live.</li>
+        </ul>
+      </section>
+
+      <section id="headers-codes">
+        <h2>Headers &amp; HTTP Status Codes Reference</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Header / Code</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td><code>X-Request-Id</code></td><td>Unique UUID v4 correlating client responses, errors, and SQL audit rows.</td></tr>
+              <tr><td><code>X-Cache</code></td><td><code>HIT</code> (served from Redis), <code>MISS</code> (fetched &amp; stored), or <code>BYPASS</code>.</td></tr>
+              <tr><td><code>X-Circuit-Breaker</code></td><td>Current breaker state: <code>CLOSED</code>, <code>HALF_OPEN</code>, or <code>OPEN</code>.</td></tr>
+              <tr><td><code>X-CloudShield-Upstream</code></td><td>Which upstream answered: <code>primary</code> or <code>backup</code>.</td></tr>
+              <tr><td><code>X-CloudShield-Signature</code></td><td>HMAC-SHA256 signature sent to your backend for anti-bypass verification.</td></tr>
+              <tr><td><code>401</code> / <code>403</code></td><td>Missing/revoked API key or JWT, wrong Origin, Fail2Ban IP ban, or default-deny policy.</td></tr>
+              <tr><td><code>413</code></td><td>Request payload exceeded <code>6 MiB</code> streaming body cap.</td></tr>
+              <tr><td><code>429</code></td><td>Workspace rate limit exceeded for the current 60s window.</td></tr>
+              <tr><td><code>502</code> / <code>504</code></td><td>Blocked external redirect, unreachable backend, or 60s upstream timeout.</td></tr>
+              <tr><td><code>503</code></td><td>Redis unavailable (fail-closed), Maintenance Mode ON, or Circuit Breaker <code>OPEN</code> (no backup).</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="api-reference">
+        <h2>REST API Reference</h2>
+        <p class="muted">Interactive testing available anytime at <a href="/docs" style="color:var(--accent-2)">/docs</a>.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><span class="pill pill-post">POST</span></td><td><code>/auth/register</code> · <code>/auth/login</code></td><td>Create developer account and obtain Bearer JWT.</td></tr>
+              <tr><td><span class="pill pill-get">GET</span></td><td><code>/users/me</code></td><td>Fetch authenticated user profile.</td></tr>
+              <tr><td><span class="pill pill-post">POST</span></td><td><code>/workspaces/</code></td><td>Create a new isolated workspace (caller becomes admin).</td></tr>
+              <tr><td><span class="pill pill-get">GET</span> <span class="pill pill-put">PUT</span></td><td><code>/workspaces/{id}</code></td><td>Read or update CORS, rate limit, cache, alerts, Fail2Ban, keep-alive, backup URL, Kill Switch.</td></tr>
+              <tr><td><span class="pill pill-post">POST</span> <span class="pill pill-get">GET</span></td><td><code>/workspaces/{id}/upstreams</code></td><td>Register SSRF-validated backend origins.</td></tr>
+              <tr><td><span class="pill pill-post">POST</span> <span class="pill pill-del">DEL</span></td><td><code>/workspaces/{id}/policies</code></td><td>Create, list, or delete priority-ordered wildcard RBAC rules.</td></tr>
+              <tr><td><span class="pill pill-post">POST</span> <span class="pill pill-del">DEL</span></td><td><code>/workspaces/{id}/api-keys</code></td><td>Generate (shown once) or immediately revoke <code>cs_live_...</code> API keys.</td></tr>
+              <tr><td><span class="pill pill-get">GET</span> <span class="pill pill-post">POST</span></td><td><code>/workspaces/{id}/secret</code> · <code>/secret/rotate</code></td><td>View or rotate HMAC origin signing secret.</td></tr>
+              <tr><td><span class="pill pill-post">POST</span> <span class="pill pill-del">DEL</span></td><td><code>/workspaces/{id}/members</code></td><td>Grant, update, or instantly revoke workspace members.</td></tr>
+              <tr><td><span class="pill pill-get">GET</span></td><td><code>/workspaces/{id}/analytics</code></td><td>KPI summary, 12-hour trend buckets, top routes &amp; circuit state.</td></tr>
+              <tr><td><span class="pill pill-get">GET</span></td><td><code>/workspaces/{id}/audit-logs</code> · <code>/export</code></td><td>Filter/search audit records or export CSV.</td></tr>
+              <tr><td><span class="pill pill-get">GET</span></td><td><code>/workspaces/{id}/security-check</code></td><td>Live 0–100 security posture audit &amp; unsigned bypass probe.</td></tr>
+              <tr><td><span class="pill pill-post">POST</span></td><td><code>/workspaces/{id}/cache/purge</code> · <code>/warm-up</code> · <code>/alerts/test</code></td><td>Purge Redis cache, wake backend, or send test webhook alert.</td></tr>
+              <tr><td><span class="pill pill-get">GET</span> <span class="pill pill-del">DEL</span></td><td><code>/workspaces/{id}/banned-ips</code></td><td>Inspect or unban Fail2Ban-blocked IPs.</td></tr>
+              <tr><td><span class="pill pill-post">ANY</span></td><td><code>/g/{slug}/{path}</code></td><td>Main Zero-Trust reverse proxy gateway endpoint.</td></tr>
+              <tr><td><span class="pill pill-get">GET</span></td><td><code>/badge/{slug}.svg</code></td><td>Public embeddable SVG security grade badge.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="self-host">
+        <h2>Self-Hosting Guide (Docker &amp; Render Free Tier)</h2>
+        <h3>Local Docker Compose</h3>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+          <pre>git clone https://github.com/Aniket-8314/CloudShield.git
+cd CloudShield
+docker compose up -d --build</pre>
+        </div>
+        <h3>One-Click Render Blueprint</h3>
+        <p>Connect the repository on Render via <strong>New + → Blueprint</strong>. Render reads <code>render.yaml</code> and creates the Docker Web Service (<code>cloudshield-gateway</code>), PostgreSQL (<code>cloudshield-db</code>), and Redis/Key Value (<code>cloudshield-redis</code>) automatically.</p>
+        <h3>Key Environment Variables</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Variable</th><th>Purpose</th></tr></thead>
+            <tbody>
+              <tr><td><code>DATABASE_URL</code></td><td>PostgreSQL connection string (<code>postgres://</code> auto-normalized for <code>psycopg</code> v3) or SQLite dev default.</td></tr>
+              <tr><td><code>REDIS_URL</code></td><td>Redis URL (or <code>REDIS_HOST</code> / <code>REDIS_PORT</code> fallback).</td></tr>
+              <tr><td><code>SECRET_KEY</code></td><td>JWT signing secret (auto-generated in <code>render.yaml</code>).</td></tr>
+              <tr><td><code>ENV</code></td><td>Set to <code>production</code> to enforce HTTPS-only upstreams and block localhost.</td></tr>
+              <tr><td><code>DEV_ALLOW_LOCAL_UPSTREAM</code></td><td>Must remain <code>false</code> in production (startup fails otherwise).</td></tr>
+              <tr><td><code>CORS_ALLOW_ORIGINS</code></td><td>Control-plane CORS origins (<code>/g/*</code> always uses per-workspace origins).</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="faq">
+        <h2>Troubleshooting &amp; FAQ</h2>
+        <div class="mini-card" style="margin-bottom:10px;">
+          <h4>Why can't I see my full API key again after closing the pop-up or logging out?</h4>
+          <p>By design (same as Stripe, GitHub, and OpenAI). CloudShield stores only a SHA-256 hash, so even a database leak cannot expose active keys. If you lose a key, revoke it and generate a new one.</p>
+        </div>
+        <div class="mini-card" style="margin-bottom:10px;">
+          <h4>Why did my request get <code>403 Origin not allowed</code>?</h4>
+          <p>Check <em>Allowed Frontend Origins</em> in Tab 1 matches your exact frontend URL (e.g. <code>https://myapp.vercel.app</code>). Trailing slashes are automatically stripped.</p>
+        </div>
+        <div class="mini-card" style="margin-bottom:10px;">
+          <h4>Why did my backend return <code>401</code> after putting CloudShield in front?</h4>
+          <p>If your backend has its own JWT login, enable <strong>Forward <code>Authorization</code> header</strong> in Tab 1 so CloudShield passes the caller's user token when authenticating via <code>X-API-Key</code>.</p>
+        </div>
+        <div class="mini-card">
+          <h4>Why did my GitHub CI backend tests fail after adding HMAC middleware?</h4>
+          <p>Existing unit tests call <code>TestClient(app)</code> directly without gateway headers. Set a test secret in <code>conftest.py</code> and subclass <code>TestClient</code> to sign test requests with HMAC-SHA256 instead of disabling the middleware in production.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const SUN_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`;
+    const MOON_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
+
+    function applyTheme(theme) {
+      document.documentElement.setAttribute("data-theme", theme);
+      localStorage.setItem("cs_theme", theme);
+      const btn = document.getElementById("themeToggle");
+      if (btn) {
+        const isLight = theme === "light";
+        btn.innerHTML = isLight ? MOON_ICON : SUN_ICON;
+        const label = isLight ? "Switch to dark mode" : "Switch to light mode";
+        btn.setAttribute("title", label);
+        btn.setAttribute("aria-label", label);
+      }
+    }
+
+    function toggleTheme() {
+      const current = document.documentElement.getAttribute("data-theme") || "dark";
+      applyTheme(current === "dark" ? "light" : "dark");
+    }
+
+    function copyCode(btn) {
+      const pre = btn.parentElement.querySelector("pre");
+      navigator.clipboard.writeText(pre.textContent);
+      const prev = btn.textContent;
+      btn.textContent = "Copied!";
+      setTimeout(() => { btn.textContent = prev; }, 1800);
+    }
+
+    // Highlight active section in left sidebar while scrolling
+    const tocLinks = Array.from(document.querySelectorAll("aside.toc a"));
+    const sections = tocLinks.map((a) => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            tocLinks.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === "#" + entry.target.id));
+          }
+        });
+      },
+      { rootMargin: "-20% 0px -65% 0px" }
+    );
+    sections.forEach((s) => observer.observe(s));
+
+    const savedTheme = localStorage.getItem("cs_theme")
+      || (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+    applyTheme(savedTheme);
+  </script>
+</body>
+</html>
