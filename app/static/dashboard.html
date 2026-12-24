@@ -604,7 +604,31 @@
           }),
         });
         const banner = document.getElementById("newKeyBanner");
-        banner.innerHTML = `New API Key (copy now — shown only once): <code>${created.raw_key}</code>`;
+        banner.innerHTML = "";
+        const wrap = document.createElement("div");
+        wrap.className = "row";
+        wrap.style.justifyContent = "space-between";
+        const left = document.createElement("div");
+        left.style.flex = "1";
+        left.style.wordBreak = "break-all";
+        const label = document.createElement("span");
+        label.textContent = "New API Key (copy now — shown only once): ";
+        const codeEl = document.createElement("code");
+        codeEl.textContent = created.raw_key;
+        left.appendChild(label);
+        left.appendChild(codeEl);
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "secondary small";
+        copyBtn.textContent = "Copy Key";
+        copyBtn.onclick = () => {
+          copyText(created.raw_key);
+          copyBtn.textContent = "Copied!";
+          setTimeout(() => (copyBtn.textContent = "Copy Key"), 2000);
+        };
+        wrap.appendChild(left);
+        wrap.appendChild(copyBtn);
+        banner.appendChild(wrap);
         banner.classList.remove("hidden");
         await loadWorkspaceDetails();
       } catch (e) { notify(e.message, true); }
