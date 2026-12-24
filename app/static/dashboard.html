@@ -5,122 +5,256 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CloudShield — Zero-Trust Gateway Portal</title>
   <style>
-    :root {
-      --bg: #0b1020;
-      --panel: #121933;
-      --panel-2: #182244;
-      --border: #26345f;
-      --text: #e6ecff;
-      --muted: #93a4d4;
-      --accent: #4f8cff;
+    :root, [data-theme="dark"] {
+      --bg: #060b18;
+      --bg-glow-1: rgba(56, 189, 248, 0.14);
+      --bg-glow-2: rgba(99, 102, 241, 0.16);
+      --grid-color: rgba(96, 165, 250, 0.065);
+      --header-bg: rgba(6, 11, 24, 0.78);
+      --panel: rgba(15, 23, 42, 0.82);
+      --panel-solid: #0f172a;
+      --panel-2: rgba(24, 35, 64, 0.88);
+      --border: rgba(96, 130, 196, 0.24);
+      --border-strong: rgba(56, 189, 248, 0.45);
+      --text: #e8eeff;
+      --heading: #f8fbff;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
       --accent-2: #22d3ee;
-      --ok: #22c55e;
-      --danger: #ef4444;
-      --warn: #f59e0b;
+      --badge-bg: rgba(34, 211, 238, 0.12);
+      --badge-border: rgba(34, 211, 238, 0.34);
+      --btn-sec-text: #e2e8f0;
+      --btn-sec-hover: rgba(51, 65, 85, 0.85);
+      --danger-bg: rgba(239, 68, 68, 0.15);
+      --danger-text: #fca5a5;
+      --danger-border: rgba(239, 68, 68, 0.4);
+      --code-bg: #070c1a;
+      --code-text: #22d3ee;
+      --pre-text: #d7e4ff;
+      --allow-bg: rgba(34, 197, 94, 0.16);
+      --allow-text: #86efac;
+      --deny-bg: rgba(239, 68, 68, 0.16);
+      --deny-text: #fca5a5;
+      --alert-ok-bg: rgba(34, 197, 94, 0.13);
+      --alert-ok-text: #bbf7d0;
+      --alert-ok-border: rgba(34, 197, 94, 0.38);
+      --alert-err-bg: rgba(239, 68, 68, 0.14);
+      --alert-err-text: #fecaca;
+      --alert-err-border: rgba(239, 68, 68, 0.42);
+      --shadow: 0 14px 36px rgba(0, 0, 0, 0.34);
+      --modal-backdrop: rgba(4, 7, 16, 0.78);
+      --row-hover: rgba(56, 189, 248, 0.05);
     }
+
+    [data-theme="light"] {
+      --bg: #f3f6fc;
+      --bg-glow-1: rgba(59, 130, 246, 0.14);
+      --bg-glow-2: rgba(14, 165, 233, 0.12);
+      --grid-color: rgba(37, 99, 235, 0.075);
+      --header-bg: rgba(255, 255, 255, 0.82);
+      --panel: rgba(255, 255, 255, 0.9);
+      --panel-solid: #ffffff;
+      --panel-2: #f1f5fb;
+      --border: rgba(15, 23, 42, 0.12);
+      --border-strong: rgba(37, 99, 235, 0.45);
+      --text: #1e293b;
+      --heading: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-2: #0284c7;
+      --badge-bg: rgba(2, 132, 199, 0.1);
+      --badge-border: rgba(2, 132, 199, 0.28);
+      --btn-sec-text: #1e293b;
+      --btn-sec-hover: #e2e8f0;
+      --danger-bg: rgba(220, 38, 38, 0.08);
+      --danger-text: #b91c1c;
+      --danger-border: rgba(220, 38, 38, 0.3);
+      --code-bg: #eef3fb;
+      --code-text: #0369a1;
+      --pre-text: #e2e8f0;
+      --allow-bg: rgba(22, 163, 74, 0.12);
+      --allow-text: #15803d;
+      --deny-bg: rgba(220, 38, 38, 0.1);
+      --deny-text: #b91c1c;
+      --alert-ok-bg: rgba(22, 163, 74, 0.1);
+      --alert-ok-text: #166534;
+      --alert-ok-border: rgba(22, 163, 74, 0.32);
+      --alert-err-bg: rgba(220, 38, 38, 0.09);
+      --alert-err-text: #991b1b;
+      --alert-err-border: rgba(220, 38, 38, 0.32);
+      --shadow: 0 12px 30px rgba(15, 23, 42, 0.07);
+      --modal-backdrop: rgba(15, 23, 42, 0.45);
+      --row-hover: rgba(37, 99, 235, 0.04);
+    }
+
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: radial-gradient(circle at top right, #162147 0%, var(--bg) 55%);
+      font-family: "Inter", "Plus Jakarta Sans", "Segoe UI", ui-sans-serif, system-ui, -apple-system, Roboto, sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(circle at 88% 6%, var(--bg-glow-1), transparent 36%),
+        radial-gradient(circle at 12% 92%, var(--bg-glow-2), transparent 38%),
+        linear-gradient(to right, var(--grid-color) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-color) 1px, transparent 1px);
+      background-size: auto, auto, 42px 42px, 42px 42px;
+      background-attachment: fixed;
       color: var(--text);
       min-height: 100vh;
+      line-height: 1.5;
+      transition: background-color 0.25s ease, color 0.25s ease;
     }
     header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 16px 28px;
+      padding: 14px 28px;
       border-bottom: 1px solid var(--border);
-      background: rgba(11, 16, 32, 0.85);
-      backdrop-filter: blur(8px);
+      background: var(--header-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
       position: sticky;
       top: 0;
-      z-index: 10;
+      z-index: 20;
+      transition: background-color 0.25s ease, border-color 0.25s ease;
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+    .brand {
+      display: flex; align-items: center; gap: 10px;
+      font-weight: 800; font-size: 18px; letter-spacing: -0.02em; color: var(--heading);
+    }
     .badge {
-      font-size: 11px; padding: 3px 8px; border-radius: 999px;
-      background: rgba(34, 211, 238, 0.14); color: var(--accent-2); border: 1px solid rgba(34, 211, 238, 0.3);
+      font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+      background: var(--badge-bg); color: var(--accent-2); border: 1px solid var(--badge-border);
+      letter-spacing: 0.02em;
     }
-    .container { max-width: 1140px; margin: 28px auto; padding: 0 20px; }
+    .container { max-width: 1160px; margin: 28px auto 48px; padding: 0 20px; }
     .card {
       background: var(--panel);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 20px;
+      border-radius: 16px;
+      padding: 22px;
       margin-bottom: 20px;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
     }
-    h2, h3 { margin-top: 0; }
+    h2, h3, h4 { margin-top: 0; color: var(--heading); letter-spacing: -0.015em; }
+    h3 { font-size: 17px; margin-bottom: 12px; }
+    h4 { font-size: 14px; }
     .grid { display: grid; gap: 16px; }
     .grid-2 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
     .grid-3 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px; letter-spacing: 0.01em; }
     input, select, textarea {
       width: 100%;
       padding: 10px 12px;
-      border-radius: 8px;
+      border-radius: 10px;
       border: 1px solid var(--border);
       background: var(--panel-2);
       color: var(--text);
+      font-family: inherit;
       font-size: 14px;
       margin-bottom: 12px;
+      outline: none;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.25s ease;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--border-strong);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.18);
     }
     button {
-      background: linear-gradient(135deg, var(--accent), #3b6ef5);
-      color: white;
+      background: linear-gradient(135deg, var(--accent), var(--accent-hover));
+      color: #ffffff;
       border: none;
       padding: 10px 16px;
-      border-radius: 8px;
+      border-radius: 10px;
+      font-family: inherit;
       font-weight: 600;
       cursor: pointer;
       font-size: 13px;
+      transition: transform 0.1s ease, filter 0.15s ease, background-color 0.2s ease, border-color 0.2s ease;
     }
-    button:hover { filter: brightness(1.1); }
-    button.secondary { background: var(--panel-2); border: 1px solid var(--border); }
-    button.danger { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
-    button.small { padding: 6px 10px; font-size: 12px; }
-    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    button:hover { filter: brightness(1.08); }
+    button:active { transform: translateY(1px); }
+    button.secondary {
+      background: var(--panel-2); color: var(--btn-sec-text); border: 1px solid var(--border);
+    }
+    button.secondary:hover { background: var(--btn-sec-hover); filter: none; }
+    button.danger {
+      background: var(--danger-bg); color: var(--danger-text); border: 1px solid var(--danger-border);
+    }
+    button.small { padding: 6px 11px; font-size: 12px; border-radius: 8px; }
+    .theme-toggle {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; font-size: 12px; border-radius: 999px;
+    }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
     .tab {
       background: var(--panel); border: 1px solid var(--border); color: var(--muted);
-      padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px;
+      padding: 9px 14px; border-radius: 10px; cursor: pointer; font-weight: 600; font-size: 13px;
+      transition: all 0.16s ease;
     }
-    .tab.active { background: var(--accent); color: white; border-color: var(--accent); }
+    .tab:hover { color: var(--heading); border-color: var(--border-strong); }
+    .tab.active {
+      background: linear-gradient(135deg, var(--accent), var(--accent-hover));
+      color: #ffffff; border-color: transparent;
+      box-shadow: 0 6px 18px rgba(59, 130, 246, 0.28);
+    }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-weight: 600; }
+    th, td { text-align: left; padding: 11px 10px; border-bottom: 1px solid var(--border); }
+    tbody tr:hover { background: var(--row-hover); }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
     code, pre {
-      background: #090d1a; border: 1px solid var(--border); border-radius: 8px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      border-radius: 8px;
+      font-family: "JetBrains Mono", "Fira Code", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
-    code { padding: 2px 6px; font-size: 12px; color: var(--accent-2); }
-    pre { padding: 14px; overflow-x: auto; font-size: 12px; line-height: 1.5; color: #cfe0ff; }
-    .pill-allow { color: #86efac; background: rgba(34, 197, 94, 0.15); padding: 2px 8px; border-radius: 999px; font-size: 11px; }
-    .pill-deny { color: #fca5a5; background: rgba(239, 68, 68, 0.15); padding: 2px 8px; border-radius: 999px; font-size: 11px; }
+    code {
+      background: var(--code-bg); border: 1px solid var(--border);
+      padding: 2px 7px; font-size: 12px; color: var(--code-text);
+    }
+    pre {
+      background: #070c1a; border: 1px solid var(--border);
+      padding: 15px; overflow-x: auto; font-size: 12px; line-height: 1.55; color: var(--pre-text); margin: 0;
+    }
+    .pill-allow {
+      color: var(--allow-text); background: var(--allow-bg);
+      padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.02em;
+    }
+    .pill-deny {
+      color: var(--deny-text); background: var(--deny-bg);
+      padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.02em;
+    }
     .alert {
       padding: 12px 14px; border-radius: 10px; margin-bottom: 14px; font-size: 13px;
-      border: 1px solid rgba(34, 197, 94, 0.35); background: rgba(34, 197, 94, 0.12); color: #bbf7d0;
+      border: 1px solid var(--alert-ok-border); background: var(--alert-ok-bg); color: var(--alert-ok-text);
     }
-    .alert.err { border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.14); color: #fecaca; }
+    .alert.err { border-color: var(--alert-err-border); background: var(--alert-err-bg); color: var(--alert-err-text); }
     .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .hidden { display: none; }
     .muted { color: var(--muted); font-size: 13px; }
     .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(5, 8, 18, 0.78); backdrop-filter: blur(5px);
+      position: fixed; inset: 0; background: var(--modal-backdrop); backdrop-filter: blur(6px);
       display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 100;
     }
     .modal-backdrop.hidden { display: none; }
     .modal {
-      width: 100%; max-width: 540px; background: var(--panel);
+      width: 100%; max-width: 540px; background: var(--panel-solid);
       border: 1px solid var(--border); border-radius: 16px; padding: 24px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
     }
     .key-box {
       display: flex; gap: 10px; align-items: center; margin: 14px 0;
-      padding: 12px; border-radius: 10px; background: #090d1a; border: 1px solid var(--border);
+      padding: 12px; border-radius: 10px; background: var(--code-bg); border: 1px solid var(--border);
     }
     .key-box code { border: none; padding: 0; background: transparent; flex: 1; word-break: break-all; }
+    @media (max-width: 640px) {
+      header { padding: 12px 16px; gap: 10px; flex-wrap: wrap; }
+      .container { padding: 0 12px; margin-top: 18px; }
+      .card { padding: 16px; }
+    }
   </style>
 </head>
 <body>
@@ -130,6 +264,7 @@
       <span class="badge">Zero-Trust Gateway</span>
     </div>
     <div class="row">
+      <button id="themeToggle" type="button" class="secondary small theme-toggle" onclick="toggleTheme()" title="Switch theme">Light Mode</button>
       <span id="userBadge" class="muted"></span>
       <button id="logoutBtn" class="secondary small hidden" onclick="logout()">Logout</button>
     </div>
@@ -719,6 +854,22 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") closeApiKeyModal();
     });
+
+    function applyTheme(theme) {
+      document.documentElement.setAttribute("data-theme", theme);
+      localStorage.setItem("cs_theme", theme);
+      const btn = document.getElementById("themeToggle");
+      if (btn) btn.textContent = theme === "light" ? "Dark Mode" : "Light Mode";
+    }
+
+    function toggleTheme() {
+      const current = document.documentElement.getAttribute("data-theme") || "dark";
+      applyTheme(current === "dark" ? "light" : "dark");
+    }
+
+    const savedTheme = localStorage.getItem("cs_theme")
+      || (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+    applyTheme(savedTheme);
 
     initSession();
   </script>
