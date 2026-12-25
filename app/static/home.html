@@ -312,24 +312,24 @@
       <a href="#alerts-setup">Telegram &amp; Discord Alerts</a>
 
       <div class="toc-group">Features in Detail</div>
-      <a href="#security-features">Zero-Trust Security</a>
+      <a href="#account-security">Account Security &amp; 2FA</a>
+      <a href="#security-features">Zero-Trust Gateway Security</a>
       <a href="#resilience-features">Resilience &amp; Caching</a>
       <a href="#observability-features">Analytics, Audit &amp; Badge</a>
 
       <div class="toc-group">Reference</div>
       <a href="#headers-codes">Headers &amp; Status Codes</a>
       <a href="#api-reference">REST API Reference</a>
-      <a href="#self-host">Self-Hosting Guide</a>
       <a href="#faq">Troubleshooting &amp; FAQ</a>
     </aside>
 
     <!-- RIGHT MAIN DOCUMENTATION CONTENT -->
     <main>
       <section id="overview" class="hero">
-        <span class="badge">Free &amp; Open Source · Zero-Trust Gateway-as-a-Service</span>
+        <span class="badge">Zero-Trust Gateway-as-a-Service · Production Hardened</span>
         <h1>Protect Every Backend Behind One Smart Security Gate.</h1>
         <p class="lead">
-          <strong>CloudShield</strong> sits between your frontend (Vercel, React, Next.js, mobile app) and your backend APIs (Render, Railway, VPS). It enforces authentication, instant revocation, workspace-scoped rate limits, wildcard RBAC policies, SSRF protection, HMAC anti-bypass signing, caching, circuit breaking, Fail2Ban, attack alerts, and centralized audit logs — completely free to self-host.
+          <strong>CloudShield</strong> sits between your frontend (Vercel, React, Next.js, mobile app) and your backend APIs (Render, Railway, VPS). It enforces hardened authentication with offline TOTP 2FA, instant revocation, workspace-scoped rate limits, wildcard RBAC policies, DNS-pinned SSRF protection, HMAC anti-bypass signing, Redis caching, circuit breaking, Fail2Ban, attack alerts, and centralized IST audit logs.
         </p>
         <div class="row" style="margin-top: 20px;">
           <a class="btn btn-primary" href="/dashboard">Launch Developer Dashboard →</a>
@@ -365,7 +365,7 @@
           <div class="stage"><span class="num">07</span><strong>RBAC Policy Engine</strong><span>Priority-ordered wildcard rules (<code>/api/*</code>, <code>*</code>). Default-deny!</span></div>
           <div class="stage"><span class="num">08</span><strong>GET Response Cache</strong><span>Serves cached <code>200</code> GET responses from Redis (<code>X-Cache: HIT</code>).</span></div>
           <div class="stage"><span class="num">09</span><strong>Circuit Breaker</strong><span><code>CLOSED → OPEN → HALF_OPEN</code>; auto-fails over to Backup URL if set.</span></div>
-          <div class="stage"><span class="num">10</span><strong>SSRF + HMAC Sign</strong><span>Blocks private IPs &amp; cross-host redirects, strips unsafe headers, signs request.</span></div>
+          <div class="stage"><span class="num">10</span><strong>DNS-Pin SSRF + HMAC</strong><span>Pins resolved public IP (preserving <code>Host</code> &amp; TLS SNI), strips unsafe headers, signs request.</span></div>
           <div class="stage"><span class="num">11</span><strong>Audit &amp; Alerts</strong><span>Writes SQL audit record with <code>request_id</code> and fires Discord/Telegram alerts.</span></div>
         </div>
       </section>
@@ -587,20 +587,51 @@ curl.exe -i "https://&lt;your-cloudshield&gt;.onrender.com/g/&lt;slug&gt;/" -H "
         <p class="muted" style="margin-top:12px;">Alerts trigger after reaching your configured <strong>Alert Threshold</strong> (blocked <code>401</code>/<code>403</code>/<code>429</code> events within 60 seconds) with a built-in <strong>5-minute cooldown</strong> to prevent alert spam.</p>
       </section>
 
-      <section id="security-features">
-        <h2>Security Features in Detail</h2>
+      <section id="account-security">
+        <h2>Account Security &amp; Built-In Offline 2FA</h2>
+        <p>Every developer account on CloudShield is protected by self-contained security controls with zero external email, SMS, or QR-code dependencies:</p>
         <div class="grid-2">
           <div class="mini-card">
-            <h4>JWT + Live Membership Revocation</h4>
-            <p>Login JWTs carry only the user ID. Every gateway request queries <code>memberships</code> live, so removing a member immediately cuts off access with <code>403</code>.</p>
+            <h4>Hardened Sessions &amp; Strict CSP</h4>
+            <p>Portal logins use <code>HttpOnly; SameSite=Lax; Secure</code> cookies with CSRF <code>Origin</code> checks — zero tokens stored in <code>localStorage</code>. All pages run under strict <code>script-src 'self'</code> Content Security Policy.</p>
           </div>
           <div class="mini-card">
-            <h4>Hashed API Keys (<code>cs_live_...</code>)</h4>
-            <p>Stored solely as SHA-256 digests with constant-time <code>hmac.compare_digest</code> checks, optional expiration, last-used tracking, and instant revocation.</p>
+            <h4>Offline TOTP 2FA (Local QR)</h4>
+            <p>Open <strong>@username → Set Up 2FA</strong> to generate an on-server inline SVG QR code and encrypted secret (<code>enc:v1:</code>). Pre-2FA challenge tokens cannot hit protected routes, and used 6-digit codes are blocked from replay for 90s.</p>
           </div>
           <div class="mini-card">
-            <h4>SSRF &amp; Redirect Protection</h4>
-            <p>Blocks <code>10.0.0.0/8</code>, <code>127.0.0.0/8</code>, <code>172.16.0.0/12</code>, <code>192.168.0.0/16</code>, <code>169.254.0.0/16</code>, <code>::1/128</code>, plain HTTP in production, and cross-host <code>3xx</code> redirects (<code>502</code>).</p>
+            <h4>One-Time Recovery Codes</h4>
+            <p>Signup generates 6 single-use recovery codes (<code>XXXX-XXXX</code>), stored only as HMAC-SHA256 peppered hashes. Use <strong>Forgot password?</strong> to reset your password and revoke all old sessions without email.</p>
+          </div>
+          <div class="mini-card">
+            <h4>Password Rules, Lockout &amp; Anti-Bot</h4>
+            <p>Server-side rules enforce 8+ chars with uppercase, lowercase, number, and symbol (no username/email or common passwords). Disposable emails and bots (honeypot + fill timer) are blocked. 5 failed logins trigger a 15-min account lockout (<code>423</code>).</p>
+          </div>
+          <div class="mini-card">
+            <h4>Sign Out All Devices</h4>
+            <p>Changing your password, recovering your account, or clicking <strong>Sign Out All Devices</strong> increments <code>token_version</code>, instantaneously invalidating every old cookie and JWT across all browsers.</p>
+          </div>
+          <div class="mini-card">
+            <h4>Recent Login Activity (IST)</h4>
+            <p>Click <strong>@username</strong> in the top bar anytime to inspect your last 10 logins with Indian Standard Time (<code>IST</code>) timestamps, IP address, browser/OS summary, and auth method (e.g., <code>password+totp</code>).</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="security-features">
+        <h2>Zero-Trust Gateway Security Features</h2>
+        <div class="grid-2">
+          <div class="mini-card">
+            <h4>PyJWT + Live Membership Revocation</h4>
+            <p>Powered by <code>PyJWT</code> (<code>HS256</code>) with zero known CVEs. Every gateway request queries <code>memberships</code> live, so removing a member immediately cuts off access with <code>403</code>.</p>
+          </div>
+          <div class="mini-card">
+            <h4>Hashed API Keys &amp; Encrypted Secrets</h4>
+            <p><code>cs_live_...</code> keys are stored solely as SHA-256 digests (shown once). Workspace <code>signing_secret</code>, <code>alert_webhook_url</code>, and <code>totp_secret</code> are Fernet-encrypted (<code>enc:v1:</code>) at rest.</p>
+          </div>
+          <div class="mini-card">
+            <h4>DNS-Pinning SSRF &amp; Redirect Guard</h4>
+            <p>Resolves DNS freshly, rejects private/metadata CIDRs (<code>10.0.0.0/8</code>, <code>127.0.0.0/8</code>, <code>169.254.0.0/16</code>, etc.), connects directly to the pinned IP (closing DNS-rebinding TOCTOU) while preserving <code>Host</code> &amp; TLS SNI, enforces HTTPS in prod, and blocks external <code>3xx</code> redirects.</p>
           </div>
           <div class="mini-card">
             <h4>Header Allowlist &amp; 6 MiB Caps</h4>
@@ -642,9 +673,9 @@ curl.exe -i "https://&lt;your-cloudshield&gt;.onrender.com/g/&lt;slug&gt;/" -H "
       <section id="observability-features">
         <h2>Analytics, Audit Trail &amp; README Badge</h2>
         <ul>
-          <li><strong>KPI Summary &amp; 12-Hour Chart:</strong> Live counts for Total Requests, Allowed, Blocked (<code>401</code>/<code>403</code>), Rate-Limited (<code>429</code>), and Cache Hits, plus top requested routes.</li>
-          <li><strong>Searchable Audit Logs &amp; CSV Export:</strong> Filter by <code>ALLOW</code>/<code>DENY</code>, search across resource paths, <code>request_id</code>, and reasons, or export up to 1,000 rows to CSV.</li>
-          <li><strong>Embeddable SVG Badge:</strong> Drop <code>/badge/&lt;slug&gt;.svg</code> into your GitHub README to show <code>CloudShield | Grade A (100)</code> live.</li>
+          <li><strong>KPI Summary &amp; 12-Hour Chart (IST):</strong> Live counts for Total Requests, Allowed, Blocked (<code>401</code>/<code>403</code>), Rate-Limited (<code>429</code>), and Cache Hits, plus top requested routes in Indian Standard Time.</li>
+          <li><strong>Searchable Audit Logs &amp; CSV Export:</strong> Filter by <code>ALLOW</code>/<code>DENY</code>, search across resource paths, <code>request_id</code>, and reasons, or export up to 1,000 rows to CSV with <code>timestamp_ist</code>.</li>
+          <li><strong>Embeddable SVG Badge:</strong> Drop <code>/badge/&lt;slug&gt;.svg</code> into your README to show <code>CloudShield | Grade A (100)</code> live.</li>
         </ul>
       </section>
 
@@ -659,9 +690,10 @@ curl.exe -i "https://&lt;your-cloudshield&gt;.onrender.com/g/&lt;slug&gt;/" -H "
               <tr><td><code>X-Circuit-Breaker</code></td><td>Current breaker state: <code>CLOSED</code>, <code>HALF_OPEN</code>, or <code>OPEN</code>.</td></tr>
               <tr><td><code>X-CloudShield-Upstream</code></td><td>Which upstream answered: <code>primary</code> or <code>backup</code>.</td></tr>
               <tr><td><code>X-CloudShield-Signature</code></td><td>HMAC-SHA256 signature sent to your backend for anti-bypass verification.</td></tr>
-              <tr><td><code>401</code> / <code>403</code></td><td>Missing/revoked API key or JWT, wrong Origin, Fail2Ban IP ban, or default-deny policy.</td></tr>
+              <tr><td><code>401</code> / <code>403</code></td><td>Missing/revoked API key or JWT, wrong Origin, CSRF block, Fail2Ban IP ban, or default-deny policy.</td></tr>
               <tr><td><code>413</code></td><td>Request payload exceeded <code>6 MiB</code> streaming body cap.</td></tr>
-              <tr><td><code>429</code></td><td>Workspace rate limit exceeded for the current 60s window.</td></tr>
+              <tr><td><code>423</code></td><td>Account temporarily locked (15 min) after 5 consecutive failed logins.</td></tr>
+              <tr><td><code>429</code></td><td>Workspace or authentication rate limit exceeded for the current 60s window.</td></tr>
               <tr><td><code>502</code> / <code>504</code></td><td>Blocked external redirect, unreachable backend, or 60s upstream timeout.</td></tr>
               <tr><td><code>503</code></td><td>Redis unavailable (fail-closed), Maintenance Mode ON, or Circuit Breaker <code>OPEN</code> (no backup).</td></tr>
             </tbody>
@@ -676,8 +708,12 @@ curl.exe -i "https://&lt;your-cloudshield&gt;.onrender.com/g/&lt;slug&gt;/" -H "
           <table>
             <thead><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
             <tbody>
-              <tr><td><span class="pill pill-post">POST</span></td><td><code>/auth/register</code> · <code>/auth/login</code></td><td>Create developer account and obtain Bearer JWT.</td></tr>
-              <tr><td><span class="pill pill-get">GET</span></td><td><code>/users/me</code></td><td>Fetch authenticated user profile.</td></tr>
+              <tr><td><span class="pill pill-post">POST</span></td><td><code>/auth/register</code> · <code>/auth/login</code></td><td>Create developer account (returns 6 recovery codes) or sign in with username/email.</td></tr>
+              <tr><td><span class="pill pill-post">POST</span></td><td><code>/auth/logout</code> · <code>/auth/logout-all</code></td><td>Clear session cookie or revoke all sessions across every device.</td></tr>
+              <tr><td><span class="pill pill-post">POST</span></td><td><code>/auth/recover</code> · <code>/auth/change-password</code></td><td>Reset via one-time recovery code or rotate password (invalidates old tokens).</td></tr>
+              <tr><td><span class="pill pill-post">POST</span></td><td><code>/auth/recovery-codes/regenerate</code></td><td>Replace unused recovery codes with 6 fresh one-time codes.</td></tr>
+              <tr><td><span class="pill pill-post">POST</span></td><td><code>/auth/2fa/setup</code> · <code>/enable</code> · <code>/disable</code> · <code>/verify</code></td><td>Offline TOTP 2FA setup (inline SVG QR), activation, deactivation, and login verification.</td></tr>
+              <tr><td><span class="pill pill-get">GET</span></td><td><code>/auth/activity</code> · <code>/users/me</code></td><td>Fetch IST login history, 2FA status, remaining recovery codes, and profile.</td></tr>
               <tr><td><span class="pill pill-post">POST</span></td><td><code>/workspaces/</code></td><td>Create a new isolated workspace (caller becomes admin).</td></tr>
               <tr><td><span class="pill pill-get">GET</span> <span class="pill pill-put">PUT</span></td><td><code>/workspaces/{id}</code></td><td>Read or update CORS, rate limit, cache, alerts, Fail2Ban, keep-alive, backup URL, Kill Switch.</td></tr>
               <tr><td><span class="pill pill-post">POST</span> <span class="pill pill-get">GET</span></td><td><code>/workspaces/{id}/upstreams</code></td><td>Register SSRF-validated backend origins.</td></tr>
@@ -697,53 +733,34 @@ curl.exe -i "https://&lt;your-cloudshield&gt;.onrender.com/g/&lt;slug&gt;/" -H "
         </div>
       </section>
 
-      <section id="self-host">
-        <h2>Self-Hosting Guide (Docker &amp; Render Free Tier)</h2>
-        <h3>Local Docker Compose</h3>
-        <div class="code-wrap">
-          <button class="copy-btn">Copy</button>
-          <pre>git clone https://github.com/Aniket-8314/CloudShield.git
-cd CloudShield
-docker compose up -d --build</pre>
-        </div>
-        <h3>One-Click Render Blueprint</h3>
-        <p>Connect the repository on Render via <strong>New + → Blueprint</strong>. Render reads <code>render.yaml</code> and creates the Docker Web Service (<code>cloudshield-gateway</code>), PostgreSQL (<code>cloudshield-db</code>), and Redis/Key Value (<code>cloudshield-redis</code>) automatically.</p>
-        <h3>Key Environment Variables</h3>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Variable</th><th>Purpose</th></tr></thead>
-            <tbody>
-              <tr><td><code>DATABASE_URL</code></td><td>PostgreSQL connection string (<code>postgres://</code> auto-normalized for <code>psycopg</code> v3) or SQLite dev default.</td></tr>
-              <tr><td><code>REDIS_URL</code></td><td>Redis URL (or <code>REDIS_HOST</code> / <code>REDIS_PORT</code> fallback).</td></tr>
-              <tr><td><code>SECRET_KEY</code></td><td>JWT signing secret (auto-generated in <code>render.yaml</code>).</td></tr>
-              <tr><td><code>ENV</code></td><td>Set to <code>production</code> to enforce HTTPS-only upstreams and block localhost.</td></tr>
-              <tr><td><code>DEV_ALLOW_LOCAL_UPSTREAM</code></td><td>Must remain <code>false</code> in production (startup fails otherwise).</td></tr>
-              <tr><td><code>CORS_ALLOW_ORIGINS</code></td><td>Control-plane CORS origins (<code>/g/*</code> always uses per-workspace origins).</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
       <section id="faq">
         <h2>Troubleshooting, Security Best Practices &amp; FAQ</h2>
         <div class="callout ok" style="margin-bottom:14px;">
-          <strong>Public Sharing Checklist:</strong> Never commit or paste <code>cs_live_...</code> API keys, <code>whsec_...</code> signing secrets, or Discord/Telegram bot tokens into GitHub, screenshots, or chat. Webhook fields in the dashboard are masked by default — rotate immediately if a secret is ever exposed.
+          <strong>Security Best Practices:</strong> Never commit or paste <code>cs_live_...</code> API keys, <code>whsec_...</code> signing secrets, recovery codes, or Discord/Telegram bot tokens into Git, screenshots, or chat. Webhook fields in the dashboard are masked and encrypted at rest — rotate immediately if a secret is ever exposed.
         </div>
         <div class="mini-card" style="margin-bottom:10px;">
-          <h4>Why can't I see my full API key again after closing the pop-up or logging out?</h4>
-          <p>By design (same as Stripe, GitHub, and OpenAI). CloudShield stores only a SHA-256 hash, so even a database leak cannot expose active keys. If you lose a key, revoke it and generate a new one.</p>
+          <h4>Why can't I see my full API key or recovery codes again after closing the pop-up?</h4>
+          <p>By design (same as Stripe and GitHub). API keys are stored only as SHA-256 hashes, and recovery codes as HMAC-SHA256 peppered hashes. If you lose an API key, revoke it and generate a new one; if you lose recovery codes, regenerate them in <strong>@username → Account Security</strong>.</p>
+        </div>
+        <div class="mini-card" style="margin-bottom:10px;">
+          <h4>What if I lose my phone after enabling 2FA?</h4>
+          <p>Enter one of your saved <strong>one-time recovery codes</strong> (<code>XXXX-XXXX</code>) on the 2FA verification screen or use it to disable 2FA inside Account Security.</p>
+        </div>
+        <div class="mini-card" style="margin-bottom:10px;">
+          <h4>Why did my login return <code>423 Locked</code>?</h4>
+          <p>After 5 consecutive failed logins, CloudShield temporarily locks the account for 15 minutes to stop credential-stuffing attacks across rotating IPs. Wait for the cooldown shown or reset using a recovery code.</p>
         </div>
         <div class="mini-card" style="margin-bottom:10px;">
           <h4>Why did my request get <code>403 Origin not allowed</code>?</h4>
-          <p>Check <em>Allowed Frontend Origins</em> in Tab 1 matches your exact frontend URL (e.g. <code>https://myapp.vercel.app</code>). Trailing slashes are automatically stripped.</p>
+          <p>Check <em>Allowed Frontend Origins</em> in Workspace Settings matches your exact frontend URL (e.g. <code>https://myapp.vercel.app</code>). Trailing slashes are automatically stripped.</p>
         </div>
         <div class="mini-card" style="margin-bottom:10px;">
           <h4>Why did my backend return <code>401</code> after putting CloudShield in front?</h4>
-          <p>If your backend has its own JWT login, enable <strong>Forward <code>Authorization</code> header</strong> in Tab 1 so CloudShield passes the caller's user token when authenticating via <code>X-API-Key</code>.</p>
+          <p>If your backend has its own JWT login, enable <strong>Forward <code>Authorization</code></strong> in Workspace Settings so CloudShield passes the caller's user token when authenticating via <code>X-API-Key</code>.</p>
         </div>
         <div class="mini-card">
-          <h4>Why did my GitHub CI backend tests fail after adding HMAC middleware?</h4>
-          <p>Existing unit tests call <code>TestClient(app)</code> directly without gateway headers. Set a test secret in <code>conftest.py</code> and subclass <code>TestClient</code> to sign test requests with HMAC-SHA256 instead of disabling the middleware in production.</p>
+          <h4>Why did automated backend tests fail after adding HMAC middleware?</h4>
+          <p>Existing unit tests call your app directly without gateway headers. Set a test secret in your test config and subclass your HTTP test client to sign test requests with HMAC-SHA256 instead of disabling the middleware in production.</p>
         </div>
       </section>
     </main>
