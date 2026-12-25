@@ -50,12 +50,25 @@ def client(db_session):
 class FakeRedis:
     def __init__(self):
         self.counts: dict[str, int] = {}
+        self.kv: dict[str, str] = {}
 
     def incr(self, key: str) -> int:
         self.counts[key] = self.counts.get(key, 0) + 1
         return self.counts[key]
 
     def expire(self, key: str, ttl: int) -> bool:
+        return True
+
+    def get(self, key: str):
+        return self.kv.get(key)
+
+    def set(self, key: str, value: str, ex=None) -> bool:
+        self.kv[key] = str(value)
+        return True
+
+    def delete(self, *keys):
+        for key in keys:
+            self.kv.pop(key, None)
         return True
 
 
@@ -184,6 +197,7 @@ def test_self_serve_workspace_api_key_wildcard_policy_and_hmac_proxy(client, db_
 
     with (
         patch("app.services.rate_limiter.redis_client", fake_redis),
+        patch("app.services.circuit_breaker.redis_client", fake_redis),
         patch("app.services.upstream_manager._resolve_hostname", return_value=["93.184.216.34"]),
         patch("app.services.upstream_manager.socket.getaddrinfo", return_value=[(2, 1, 6, "", ("93.184.216.34", 0))]),
         patch("app.api.gateway.forward_request", side_effect=fake_forward),
@@ -195,6 +209,15 @@ def test_self_serve_workspace_api_key_wildcard_policy_and_hmac_proxy(client, db_
                 "Origin": "https://acme.vercel.app",
             },
         )
+        # Also verify Bearer JWT auth works through /g/{slug}/* (no missing-request TypeError)
+        jwt_proxy_resp = client.get(
+            "/g/acme-shop/api/orders",
+            headers={
+                **headers,
+                "Origin": "https://acme.vercel.app",
+            },
+        )
+    assert jwt_proxy_resp.status_code == 403  # owner is admin, policy allows GET for member; must NOT 500
 
     assert proxy_resp.status_code == 200
     assert proxy_resp.json() == {"orders": [1, 2]}
@@ -238,11 +261,12 @@ def test_self_serve_workspace_api_key_wildcard_policy_and_hmac_proxy(client, db_
     logs_resp = client.get(f"/workspaces/{ws_id}/audit-logs", headers=headers)
     assert logs_resp.status_code == 200
     logs = logs_resp.json()
-    assert len(logs) == 3
+    assert len(logs) == 4
     decisions = {entry["decision"] for entry in logs}
     reasons = {entry["reason"] for entry in logs}
     assert decisions == {"ALLOW", "DENY"}
     assert "auth_failed" in reasons
+    assert "policy_denied:jwt" in reasons
 
 
 def test_production_rejects_plain_http_upstream(client, db_session, monkeypatch):

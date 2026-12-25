@@ -49,6 +49,26 @@ class WorkspacePrincipal:
     api_key: Optional[ApiKey] = None
 
 
+def _decode_user_from_token(raw_token: str, db: Session) -> User:
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    try:
+        payload = jwt.decode(raw_token, SECRET_KEY, algorithms=[ALGORITHM])
+        user_id = payload.get("sub")
+        if user_id is None:
+            raise credentials_exception
+    except JWTError:
+        raise credentials_exception
+
+    user = db.query(User).filter(User.id == int(user_id)).first()
+    if user is None:
+        raise credentials_exception
+    return user
+
+
 def get_current_user(
     request: Request,
     token: Optional[str] = Depends(oauth2_scheme),
@@ -72,23 +92,7 @@ def get_current_user(
     if used_cookie:
         _check_csrf_for_cookie(request)
 
-    try:
-        payload = jwt.decode(raw_token, SECRET_KEY, algorithms=[ALGORITHM])
-
-        user_id = payload.get("sub")
-
-        if user_id is None:
-            raise credentials_exception
-
-    except JWTError:
-        raise credentials_exception
-
-    user = db.query(User).filter(User.id == int(user_id)).first()
-
-    if user is None:
-        raise credentials_exception
-
-    return user
+    return _decode_user_from_token(raw_token, db)
 
 
 def get_current_workspace_user(
@@ -195,7 +199,7 @@ def resolve_workspace_principal(
         )
 
     if token:
-        user = get_current_user(token=token, db=db)
+        user = _decode_user_from_token(token, db)
         membership = (
             db.query(Membership)
             .filter(
