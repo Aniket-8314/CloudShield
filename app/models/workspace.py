@@ -1,6 +1,7 @@
 import secrets
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, func
 from sqlalchemy.orm import relationship
+from app.core.crypto import EncryptedString
 from app.core.database import Base
 
 
@@ -23,7 +24,7 @@ class Workspace(Base):
     )
     allowed_origins = Column(String, nullable=True, default="*")
     signing_secret = Column(
-        String,
+        EncryptedString,
         nullable=False,
         default=lambda: f"whsec_{secrets.token_hex(24)}",
     )
@@ -31,7 +32,7 @@ class Workspace(Base):
     forward_authorization = Column(Boolean, nullable=False, default=False)
     cache_enabled = Column(Boolean, nullable=False, default=False)
     cache_ttl_seconds = Column(Integer, nullable=False, default=30)
-    alert_webhook_url = Column(String, nullable=True)
+    alert_webhook_url = Column(EncryptedString, nullable=True)
     alert_threshold = Column(Integer, nullable=False, default=10)
     maintenance_mode = Column(Boolean, nullable=False, default=False)
     auto_ban_enabled = Column(Boolean, nullable=False, default=False)

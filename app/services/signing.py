@@ -48,6 +48,27 @@ def sign_upstream_request(
     return ts, signature
 
 
+def consume_replay_nonce(request_id: str, max_age_seconds: int = 30) -> bool:
+    """Record *request_id* in Redis for ``max_age_seconds + 5`` seconds.
+
+    Returns ``True`` if this nonce is fresh (first time seen) and ``False`` if
+    it was already seen inside the replay window.
+    """
+    if not request_id:
+        return True
+    try:
+        from redis.exceptions import RedisError
+        from app.core.redis import redis_client
+
+        # SET key 1 NX EX ttl -> True on first use, None/False on replay
+        stored = redis_client.set(
+            f"cs_nonce:{request_id}", "1", nx=True, ex=max_age_seconds + 5
+        )
+        return bool(stored)
+    except RedisError:
+        return True
+
+
 def verify_upstream_signature(
     signing_secret: str,
     method: str,
@@ -56,8 +77,12 @@ def verify_upstream_signature(
     timestamp: str,
     signature: str,
     max_age_seconds: int = 30,
+    enforce_nonce: bool = False,
 ) -> bool:
-    """Verify an incoming CloudShield origin signature and timestamp window."""
+    """Verify an incoming CloudShield origin signature and timestamp window.
+
+    When ``enforce_nonce=True``, also rejects intra-window replays using Redis.
+    """
     try:
         ts_int = int(timestamp)
     except (TypeError, ValueError):
@@ -71,4 +96,8 @@ def verify_upstream_signature(
         request_id=request_id,
         timestamp=ts_int,
     )
-    return hmac.compare_digest(expected, signature)
+    if not hmac.compare_digest(expected, signature):
+        return False
+    if enforce_nonce and request_id:
+        return consume_replay_nonce(request_id, max_age_seconds=max_age_seconds)
+    return True

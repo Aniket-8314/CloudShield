@@ -20,6 +20,7 @@ from app.core.database import get_db
 from app.core.redis import redis_client
 from app.core.security import (
     ACCESS_TOKEN_EXPIRE_MINUTES,
+    SECRET_KEY,
     create_access_token,
     hash_password,
     verify_password,
@@ -117,7 +118,10 @@ def _check_account_lockout(identifier: str) -> None:
         remaining = int(redis_client.ttl(lock_key))
     except (RedisError, ValueError, TypeError):
         if env_name == "production":
-            return
+            raise HTTPException(
+                status_code=503,
+                detail="Authentication security service unavailable",
+            )
         return
     if remaining > 0:
         mins, secs = divmod(remaining, 60)
@@ -241,9 +245,16 @@ def _validate_strong_password(password: str, username: str = "", email: str = ""
             )
 
 
-def _hash_recovery_code(user_id: int, code: str) -> str:
+def _legacy_hash_recovery_code(user_id: int, code: str) -> str:
     normalized = re.sub(r"[^A-Z0-9]", "", code.upper())
     return hashlib.sha256(f"{user_id}:{normalized}".encode("utf-8")).hexdigest()
+
+
+def _hash_recovery_code(user_id: int, code: str) -> str:
+    """Hash recovery code using HMAC-SHA256 peppered with SECRET_KEY."""
+    normalized = re.sub(r"[^A-Z0-9]", "", code.upper())
+    msg = f"recovery-v2:{user_id}:{normalized}".encode("utf-8")
+    return hmac.new(SECRET_KEY.encode("utf-8"), msg, hashlib.sha256).hexdigest()
 
 
 def _generate_recovery_codes(user_id: int) -> tuple[list[str], str]:
@@ -451,9 +462,12 @@ def recover_password(
 
     hashes = _load_recovery_hashes(user)
     candidate_hash = _hash_recovery_code(user.id, data.recovery_code)
+    legacy_hash = _legacy_hash_recovery_code(user.id, data.recovery_code)
     matched_idx = -1
     for idx, stored in enumerate(hashes):
-        if hmac.compare_digest(stored, candidate_hash):
+        if hmac.compare_digest(stored, candidate_hash) or hmac.compare_digest(
+            stored, legacy_hash
+        ):
             matched_idx = idx
             break
 

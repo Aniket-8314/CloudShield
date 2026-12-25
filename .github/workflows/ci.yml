@@ -19,3 +19,17 @@ jobs:
         run: pip install -r requirements.txt
       - name: Run pytest
         run: pytest -v
+
+  security-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install pip-audit
+        run: pip install pip-audit
+      - name: Scan Python dependencies for known CVEs
+        continue-on-error: true
+        run: pip-audit -r requirements.txt

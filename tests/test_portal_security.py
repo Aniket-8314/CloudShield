@@ -206,6 +206,11 @@ def test_security_headers_and_dashboard_xss_protection(client, monkeypatch):
     assert "camera=()" in resp.headers.get("Permissions-Policy", "")
     assert "max-age=31536000" in resp.headers.get("Strict-Transport-Security", "")
     assert "frame-ancestors 'none'" in resp.headers.get("Content-Security-Policy", "")
+    assert "connect-src 'self'" in resp.headers.get("Content-Security-Policy", "")
+    assert "form-action 'self'" in resp.headers.get("Content-Security-Policy", "")
+    assert "frame-src 'none'" in resp.headers.get("Content-Security-Policy", "")
+    assert "upgrade-insecure-requests" in resp.headers.get("Content-Security-Policy", "")
+    assert resp.headers.get("X-XSS-Protection") == "0"
 
     html = Path("app/static/dashboard.html").read_text(encoding="utf-8")
     assert "function esc(" in html
@@ -460,3 +465,107 @@ def test_builtin_password_policy_antibot_recovery_and_logout_all(client, db_sess
         la = client.post("/auth/logout-all")
         assert la.status_code == 200
         assert client.get("/users/me").status_code == 401
+
+
+def test_workspace_secrets_encrypted_at_rest_and_legacy_readable(client, db_session):
+    from sqlalchemy import text
+    from app.core.crypto import ENC_PREFIX
+    from app.models.workspace import Workspace
+
+    _, headers = _make_user(db_session, "crypto_owner")
+    raw_hook = "https://discord.com/api/webhooks/12345/SUPER_SECRET_HOOK"
+    with patch("app.services.alerts.validate_webhook_url", return_value=None):
+        ws = client.post(
+            "/workspaces/",
+            headers=headers,
+            json={"name": "CryptoWS", "slug": "crypto-ws", "alert_webhook_url": raw_hook},
+        ).json()
+
+    raw_row = db_session.execute(
+        text("SELECT signing_secret, alert_webhook_url FROM workspaces WHERE id = :id"),
+        {"id": ws["id"]},
+    ).fetchone()
+    assert raw_row[0].startswith(ENC_PREFIX)
+    assert raw_row[1].startswith(ENC_PREFIX)
+    assert "whsec_" not in raw_row[0]
+    assert "SUPER_SECRET_HOOK" not in raw_row[1]
+
+    # ORM decrypts transparently
+    db_session.expire_all()
+    ws_obj = db_session.query(Workspace).filter(Workspace.id == ws["id"]).first()
+    assert ws_obj.signing_secret.startswith("whsec_")
+    assert ws_obj.alert_webhook_url == raw_hook
+
+    # Legacy plaintext row remains readable without error
+    db_session.execute(
+        text("UPDATE workspaces SET signing_secret = :s WHERE id = :id"),
+        {"s": "whsec_legacy_plaintext", "id": ws["id"]},
+    )
+    db_session.commit()
+    db_session.expire_all()
+    ws_legacy = db_session.query(Workspace).filter(Workspace.id == ws["id"]).first()
+    assert ws_legacy.signing_secret == "whsec_legacy_plaintext"
+
+
+def test_lockout_fails_closed_in_prod_nonce_replay_and_legacy_recovery(
+    client, db_session, monkeypatch
+):
+    import json
+    from unittest.mock import MagicMock
+    from redis.exceptions import RedisError
+    from app.api.auth import _hash_recovery_code, _legacy_hash_recovery_code
+    from app.services.signing import sign_upstream_request, verify_upstream_signature
+
+    # 1. Lockout check fails closed (503) in production if Redis is down
+    _make_user(db_session, "prod_lock_user")
+    failing_redis = MagicMock()
+    failing_redis.incr.return_value = 1
+    failing_redis.expire.return_value = True
+    failing_redis.ttl.side_effect = RedisError("redis down")
+    monkeypatch.setenv("ENV", "production")
+    with patch("app.api.auth.redis_client", failing_redis):
+        resp = client.post(
+            "/auth/login",
+            data={"username": "prod_lock_user", "password": "StrongPassword!1"},
+        )
+        assert resp.status_code == 503
+    monkeypatch.delenv("ENV", raising=False)
+
+    # 2. HMAC intra-30s replay nonce rejects duplicate request ID
+    seen: set[str] = set()
+
+    class NonceRedis:
+        def set(self, key, value, nx=False, ex=None):
+            if nx and key in seen:
+                return None
+            seen.add(key)
+            return True
+
+    ts, sig = sign_upstream_request("whsec_test", "GET", "/orders", request_id="req-once-1")
+    with patch("app.core.redis.redis_client", NonceRedis()):
+        assert verify_upstream_signature(
+            "whsec_test", "GET", "/orders", "req-once-1", ts, sig, enforce_nonce=True
+        ) is True
+        # Exact same signed request replayed within 30s is rejected!
+        assert verify_upstream_signature(
+            "whsec_test", "GET", "/orders", "req-once-1", ts, sig, enforce_nonce=True
+        ) is False
+
+    # 3. Recovery code hash is HMAC-peppered, and legacy SHA-256 hash still verifies
+    user, _ = _make_user(db_session, "legacy_rec_user")
+    code = "ABCD-EFGH"
+    assert _hash_recovery_code(user.id, code) != _legacy_hash_recovery_code(user.id, code)
+    user.recovery_code_hashes = json.dumps([_legacy_hash_recovery_code(user.id, code)])
+    db_session.commit()
+    fake_redis = FakeRedis()
+    with patch("app.api.auth.redis_client", fake_redis):
+        rec = client.post(
+            "/auth/recover",
+            json={
+                "identifier": "legacy_rec_user",
+                "recovery_code": code,
+                "new_password": "NewStrongPassword!9",
+            },
+        )
+        assert rec.status_code == 200
+        assert rec.json()["remaining_recovery_codes"] == 0
