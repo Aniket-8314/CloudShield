@@ -42,6 +42,14 @@ from app.services.signing import generate_api_key
 from app.services.upstream_manager import validate_upstream_url
 
 router = APIRouter(prefix="/workspaces", tags=["Workspaces"])
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def _format_ist(dt: datetime | None) -> str:
+    if dt is None:
+        return ""
+    aware = dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    return aware.astimezone(IST).strftime("%Y-%m-%d %H:%M:%S IST")
 
 
 def _slugify(name: str) -> str:
@@ -645,9 +653,9 @@ def export_workspace_audit_logs_csv(
 
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["timestamp", "decision", "action", "resource", "request_id", "user_id", "upstream_id", "reason"])
+    writer.writerow(["timestamp_ist", "decision", "action", "resource", "request_id", "user_id", "upstream_id", "reason"])
     for l in logs:
-        writer.writerow([l.timestamp, l.decision, l.action, l.resource, l.request_id, l.user_id, l.upstream_id, l.reason])
+        writer.writerow([_format_ist(l.timestamp), l.decision, l.action, l.resource, l.request_id, l.user_id, l.upstream_id, l.reason])
 
     filename = f"cloudshield-audit-{workspace.slug or workspace.id}.csv"
     return Response(
@@ -771,11 +779,11 @@ def get_workspace_analytics(
         reverse=True,
     )[:6]
 
-    # Simple 12-hour traffic trend buckets (UTC)
-    now = datetime.now(timezone.utc)
+    # 12-hour traffic trend buckets in Indian Standard Time (IST, UTC+05:30)
+    now_ist = datetime.now(IST)
     buckets = []
     for i in range(11, -1, -1):
-        slot_start = (now - timedelta(hours=i)).replace(minute=0, second=0, microsecond=0)
+        slot_start = (now_ist - timedelta(hours=i)).replace(minute=0, second=0, microsecond=0)
         slot_end = slot_start + timedelta(hours=1)
         a_cnt = 0
         d_cnt = 0
@@ -785,7 +793,8 @@ def get_workspace_analytics(
                 continue
             if ts.tzinfo is None:
                 ts = ts.replace(tzinfo=timezone.utc)
-            if slot_start <= ts < slot_end:
+            ts_ist = ts.astimezone(IST)
+            if slot_start <= ts_ist < slot_end:
                 if l.decision == "ALLOW":
                     a_cnt += 1
                 else:

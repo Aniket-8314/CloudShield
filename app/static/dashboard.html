@@ -778,7 +778,7 @@
         </div>
         <div class="grid grid-2">
           <div class="card">
-            <h3>12-Hour Traffic Trend (UTC)</h3>
+            <h3>12-Hour Traffic Trend (IST)</h3>
             <div id="trafficChart" style="display:flex; align-items:flex-end; gap:6px; height:140px; padding:10px 4px 4px;"></div>
             <div class="row" style="margin-top:8px; font-size:11px;">
               <span class="pill-allow">Allow</span>
@@ -809,7 +809,7 @@
           </div>
           <div style="overflow-x: auto;">
             <table>
-              <thead><tr><th>Decision</th><th>Action</th><th>Resource</th><th>Request ID</th><th>Reason</th><th>Timestamp</th></tr></thead>
+              <thead><tr><th>Decision</th><th>Action</th><th>Resource</th><th>Request ID</th><th>Reason</th><th>Timestamp (IST)</th></tr></thead>
               <tbody id="auditBody"></tbody>
             </table>
           </div>
@@ -856,6 +856,24 @@
         '"': "&quot;",
         "'": "&#39;",
       }[ch]));
+    }
+
+    function formatIST(ts) {
+      if (!ts) return "—";
+      const s = String(ts);
+      const hasOffset = /Z$|[+-]\d{2}:\d{2}$/.test(s);
+      const d = new Date(hasOffset ? s : s + "Z");
+      if (isNaN(d.getTime())) return s;
+      return d.toLocaleString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: true,
+      }) + " IST";
     }
 
     function notify(msg, isErr = false) {
@@ -1053,7 +1071,7 @@
           <td>${esc(k.name)}</td>
           <td>${esc(k.role)}</td>
           <td>${k.is_active ? "<span class='pill-allow'>ACTIVE</span>" : "<span class='pill-deny'>REVOKED</span>"}</td>
-          <td class="muted">${esc(k.last_used_at || "Never")}</td>
+          <td class="muted">${esc(k.last_used_at ? formatIST(k.last_used_at) : "Never")}</td>
           <td>${k.is_active ? `<button class='danger small' onclick='revokeKey(${Number(k.id)})'>Revoke</button>` : "—"}</td>
         </tr>`).join("") || "<tr><td colspan='6' class='muted'>No API keys generated yet.</td></tr>";
     }
@@ -1076,7 +1094,7 @@
           <td><code>${esc(a.resource)}</code></td>
           <td><code>${esc(a.request_id || "—")}</code></td>
           <td>${esc(a.reason)}</td>
-          <td class="muted">${esc(a.timestamp)}</td>
+          <td class="muted">${esc(formatIST(a.timestamp))}</td>
         </tr>`).join("") || "<tr><td colspan='6' class='muted'>No gateway traffic recorded yet.</td></tr>";
     }
 
