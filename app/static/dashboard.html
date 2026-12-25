@@ -725,6 +725,75 @@
       .auth-shell { grid-template-columns: 1fr; max-width: 460px; margin-top: 14px; gap: 18px; }
       .auth-hero { display: none; }
     }
+    .hp-field {
+      position: absolute !important;
+      left: -9999px !important;
+      width: 1px !important;
+      height: 1px !important;
+      overflow: hidden !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+    .pw-rules {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 10px;
+      margin-top: 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .pw-rule {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .pw-rule::before {
+      content: "○";
+      font-size: 10px;
+      color: var(--muted);
+    }
+    .pw-rule.ok { color: var(--allow-text); }
+    .pw-rule.ok::before { content: "✓"; color: var(--allow-text); font-weight: 800; }
+    .forgot-link {
+      background: none;
+      border: none;
+      padding: 0;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--accent-2);
+      cursor: pointer;
+    }
+    .forgot-link:hover { text-decoration: underline; filter: none; }
+    .recovery-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin: 14px 0;
+    }
+    .recovery-code {
+      text-align: center;
+      padding: 10px 8px;
+      border-radius: 9px;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      color: var(--code-text);
+      font-family: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+    }
+    .user-pill-btn {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .user-pill-btn:hover { border-color: var(--border-strong); color: var(--heading); filter: none; }
+    .user-pill-btn.hidden { display: none; }
   </style>
 </head>
 <body>
@@ -738,7 +807,7 @@
       <a class="header-link" href="/">Home &amp; Docs</a>
       <a class="header-link" href="/docs">Swagger API</a>
       <button id="themeToggle" type="button" class="secondary theme-toggle" onclick="toggleTheme()" title="Switch to light mode" aria-label="Switch to light mode"></button>
-      <span id="userBadge" class="muted"></span>
+      <button id="userBadge" type="button" class="user-pill-btn hidden" onclick="openAccountModal()" title="Account Security & Login History"></button>
       <button id="logoutBtn" class="secondary small hidden" onclick="logout()">Logout</button>
     </div>
   </header>
@@ -819,7 +888,10 @@
           </div>
 
           <div class="field-group">
-            <label for="loginPassword">Password</label>
+            <label for="loginPassword">
+              <span>Password</span>
+              <button type="button" class="forgot-link" onclick="setAuthMode('recover')">Forgot password?</button>
+            </label>
             <div class="input-wrap has-toggle">
               <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
               <input id="loginPassword" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required />
@@ -877,10 +949,23 @@
                 <div id="pwBar4" class="pw-bar"></div>
               </div>
               <div class="pw-meta">
-                <span id="pwLabel">Use 8+ chars with upper, number &amp; symbol</span>
+                <span id="pwLabel">Meet all 5 password rules</span>
                 <span id="pwScoreText"></span>
               </div>
+              <div class="pw-rules" aria-label="Password requirements">
+                <span id="ruleLen" class="pw-rule">8+ characters</span>
+                <span id="ruleUpper" class="pw-rule">Uppercase (A-Z)</span>
+                <span id="ruleLower" class="pw-rule">Lowercase (a-z)</span>
+                <span id="ruleNum" class="pw-rule">Number (0-9)</span>
+                <span id="ruleSym" class="pw-rule">Symbol (!@#$)</span>
+              </div>
             </div>
+          </div>
+
+          <!-- Hidden honeypot anti-bot field -->
+          <div class="hp-field" aria-hidden="true">
+            <label for="regWebsite">Website</label>
+            <input id="regWebsite" name="website" type="text" tabindex="-1" autocomplete="off" />
           </div>
 
           <div class="field-group">
@@ -900,6 +985,43 @@
           <div class="auth-switch-note">
             Already have an account?
             <button type="button" onclick="setAuthMode('login')">Sign in</button>
+          </div>
+        </form>
+
+        <!-- RECOVER WITH ONE-TIME CODE FORM -->
+        <form id="recoverForm" class="hidden" onsubmit="recoverPassword(event)">
+          <div class="field-group">
+            <label for="recIdentifier">Username or Email</label>
+            <div class="input-wrap">
+              <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              <input id="recIdentifier" autocomplete="username" placeholder="alice or alice@company.com" required />
+            </div>
+          </div>
+          <div class="field-group">
+            <label for="recCode">
+              <span>One-Time Recovery Code</span>
+              <span class="field-hint">Saved at signup</span>
+            </label>
+            <div class="input-wrap">
+              <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+              <input id="recCode" placeholder="ABCD-EFGH" style="text-transform:uppercase; letter-spacing:0.06em;" required />
+            </div>
+          </div>
+          <div class="field-group">
+            <label for="recNewPassword">
+              <span>New Password</span>
+              <span class="field-hint">Strong password required</span>
+            </label>
+            <div class="input-wrap has-toggle">
+              <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              <input id="recNewPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Create a new strong password" required />
+              <button type="button" class="pw-toggle" aria-label="Show password" onclick="togglePasswordVisibility('recNewPassword', this)"></button>
+            </div>
+          </div>
+          <button id="recSubmitBtn" type="submit" class="auth-submit">Reset Password &amp; Sign Out Old Devices</button>
+          <div class="auth-switch-note">
+            Remembered it?
+            <button type="button" onclick="setAuthMode('login')">Back to sign in</button>
           </div>
         </form>
 
@@ -1393,18 +1515,36 @@
       if (el) el.classList.add("hidden");
     }
 
+    let regFormStartedAt = Date.now() / 1000;
+    let latestRecoveryCodes = [];
+
     function setAuthMode(mode, keepAlert = false) {
       const isReg = mode === "register";
-      document.getElementById("loginForm").classList.toggle("hidden", isReg);
+      const isRec = mode === "recover";
+      document.getElementById("loginForm").classList.toggle("hidden", isReg || isRec);
       document.getElementById("registerForm").classList.toggle("hidden", !isReg);
-      document.getElementById("authTabLogin").classList.toggle("active", !isReg);
+      document.getElementById("recoverForm").classList.toggle("hidden", !isRec);
+      document.getElementById("authTabLogin").classList.toggle("active", !isReg && !isRec);
       document.getElementById("authTabRegister").classList.toggle("active", isReg);
-      document.getElementById("authTabLogin").setAttribute("aria-selected", String(!isReg));
+      document.getElementById("authTabLogin").setAttribute("aria-selected", String(!isReg && !isRec));
       document.getElementById("authTabRegister").setAttribute("aria-selected", String(isReg));
-      document.getElementById("authHeading").textContent = isReg ? "Create your account" : "Welcome back";
-      document.getElementById("authSubheading").textContent = isReg
-        ? "Deploy Zero-Trust protection in under 2 minutes."
-        : "Sign in to manage your Zero-Trust workspaces.";
+      document.getElementById("authHeading").textContent = isRec
+        ? "Recover account"
+        : (isReg ? "Create your account" : "Welcome back");
+      document.getElementById("authSubheading").textContent = isRec
+        ? "Use one of your saved built-in recovery codes."
+        : (isReg
+          ? "Deploy Zero-Trust protection in under 2 minutes."
+          : "Sign in to manage your Zero-Trust workspaces.");
+      if (isReg) {
+        regFormStartedAt = Date.now() / 1000;
+      }
+      if (isRec) {
+        const loginVal = document.getElementById("loginUsername").value.trim();
+        if (loginVal && !document.getElementById("recIdentifier").value) {
+          document.getElementById("recIdentifier").value = loginVal;
+        }
+      }
       if (!keepAlert) clearAuthAlert();
     }
 
@@ -1418,12 +1558,23 @@
     }
 
     function updatePasswordStrength(pw) {
+      const hasLen = pw.length >= 8;
+      const hasUpper = /[A-Z]/.test(pw);
+      const hasLower = /[a-z]/.test(pw);
+      const hasNum = /\d/.test(pw);
+      const hasSym = /[^A-Za-z0-9]/.test(pw);
+      document.getElementById("ruleLen")?.classList.toggle("ok", hasLen);
+      document.getElementById("ruleUpper")?.classList.toggle("ok", hasUpper);
+      document.getElementById("ruleLower")?.classList.toggle("ok", hasLower);
+      document.getElementById("ruleNum")?.classList.toggle("ok", hasNum);
+      document.getElementById("ruleSym")?.classList.toggle("ok", hasSym);
+
       let score = 0;
-      if (pw.length >= 8) score++;
-      if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score++;
-      if (/\d/.test(pw)) score++;
-      if (/[^A-Za-z0-9]/.test(pw)) score++;
-      const labels = ["Use 8+ chars with upper, number & symbol", "Weak", "Fair", "Good", "Strong"];
+      if (hasLen) score++;
+      if (hasUpper && hasLower) score++;
+      if (hasNum) score++;
+      if (hasSym) score++;
+      const labels = ["Meet all 5 password rules", "Weak", "Fair", "Good", "Strong"];
       const cls = score <= 1 ? "s1" : score === 2 ? "s2" : score === 3 ? "s3" : "s4";
       for (let i = 1; i <= 4; i++) {
         const bar = document.getElementById("pwBar" + i);
@@ -1431,7 +1582,7 @@
       }
       const lbl = document.getElementById("pwLabel");
       const scoreText = document.getElementById("pwScoreText");
-      if (lbl) lbl.textContent = pw.length === 0 ? labels[0] : (pw.length < 8 ? "At least 8 characters required" : "Password strength");
+      if (lbl) lbl.textContent = pw.length === 0 ? labels[0] : (hasLen && hasUpper && hasLower && hasNum && hasSym ? "All requirements met" : "Complete all 5 rules below");
       if (scoreText) scoreText.textContent = pw.length === 0 ? "" : labels[score];
       checkPasswordMatch();
     }
@@ -1470,13 +1621,14 @@
       const email = document.getElementById("regEmail").value.trim();
       const password = document.getElementById("regPassword").value;
       const confirm = document.getElementById("regPasswordConfirm").value;
+      const website = document.getElementById("regWebsite").value;
 
       if (!/^[a-zA-Z0-9_.-]{3,50}$/.test(username)) {
         showAuthAlert("Username must be 3–50 characters using letters, numbers, underscores, dots, or hyphens.");
         return;
       }
-      if (password.length < 8) {
-        showAuthAlert("Password must be at least 8 characters long.");
+      if (password.length < 8 || !/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
+        showAuthAlert("Password must have 8+ chars with uppercase, lowercase, number, and symbol.");
         return;
       }
       if (password !== confirm) {
@@ -1487,20 +1639,162 @@
       const btn = document.getElementById("regSubmitBtn");
       setBtnLoading(btn, true, "Creating account...", "Create Developer Account");
       try {
-        await api("/auth/register", {
+        const data = await api("/auth/register", {
           method: "POST",
-          body: JSON.stringify({ username, email, password }),
+          body: JSON.stringify({ username, email, password, website, form_started_at: regFormStartedAt }),
         });
         document.getElementById("registerForm").reset();
         updatePasswordStrength("");
         document.getElementById("loginUsername").value = username;
         setAuthMode("login", true);
-        showAuthAlert("Account created! Sign in with your password below.", true);
-        document.getElementById("loginPassword").focus();
+        showAuthAlert("Account created! Save your recovery codes, then sign in.", true);
+        if (data && Array.isArray(data.recovery_codes) && data.recovery_codes.length) {
+          openRecoveryCodesModal(data.recovery_codes, username);
+        }
       } catch (e) {
         showAuthAlert(e.message || "Registration failed.");
       } finally {
         setBtnLoading(btn, false, "", "Create Developer Account");
+      }
+    }
+
+    async function recoverPassword(event) {
+      if (event) event.preventDefault();
+      clearAuthAlert();
+      const identifier = document.getElementById("recIdentifier").value.trim();
+      const recovery_code = document.getElementById("recCode").value.trim();
+      const new_password = document.getElementById("recNewPassword").value;
+      const btn = document.getElementById("recSubmitBtn");
+      setBtnLoading(btn, true, "Resetting...", "Reset Password & Sign Out Old Devices");
+      try {
+        const data = await api("/auth/recover", {
+          method: "POST",
+          body: JSON.stringify({ identifier, recovery_code, new_password }),
+        });
+        document.getElementById("recoverForm").reset();
+        document.getElementById("loginUsername").value = identifier;
+        setAuthMode("login", true);
+        showAuthAlert(`${data.message} (${data.remaining_recovery_codes} recovery codes left).`, true);
+      } catch (e) {
+        showAuthAlert(e.message || "Password recovery failed.");
+      } finally {
+        setBtnLoading(btn, false, "", "Reset Password & Sign Out Old Devices");
+      }
+    }
+
+    function openRecoveryCodesModal(codes, usernameLabel = "") {
+      latestRecoveryCodes = codes.slice();
+      const grid = document.getElementById("recoveryCodesGrid");
+      grid.innerHTML = codes.map((c) => `<div class="recovery-code">${esc(c)}</div>`).join("");
+      document.getElementById("recoveryModalUser").textContent = usernameLabel || "your account";
+      document.getElementById("recoveryCodesModal").classList.remove("hidden");
+    }
+
+    function closeRecoveryCodesModal() {
+      latestRecoveryCodes = [];
+      document.getElementById("recoveryCodesGrid").innerHTML = "";
+      document.getElementById("recoveryCodesModal").classList.add("hidden");
+    }
+
+    function copyRecoveryCodes() {
+      if (!latestRecoveryCodes.length) return;
+      navigator.clipboard.writeText(latestRecoveryCodes.join("\n"));
+      notify("All recovery codes copied");
+    }
+
+    function downloadRecoveryCodes() {
+      if (!latestRecoveryCodes.length) return;
+      const text = "CloudShield One-Time Recovery Codes\nKeep these safe. Each code can be used once to reset your password.\n\n" + latestRecoveryCodes.join("\n") + "\n";
+      const blob = new Blob([text], { type: "text/plain" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "cloudshield-recovery-codes.txt";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    async function openAccountModal() {
+      document.getElementById("accountModal").classList.remove("hidden");
+      document.getElementById("accountAlert").classList.add("hidden");
+      try {
+        const info = await api("/auth/activity");
+        document.getElementById("acctUsername").textContent = "@" + info.username;
+        document.getElementById("acctEmail").textContent = info.email;
+        document.getElementById("acctRole").textContent = info.role;
+        document.getElementById("acctCodeCount").textContent = info.remaining_recovery_codes;
+        const body = document.getElementById("acctActivityBody");
+        if (!info.recent_logins.length) {
+          body.innerHTML = `<tr><td colspan="4" class="muted">No login activity recorded yet.</td></tr>`;
+        } else {
+          body.innerHTML = info.recent_logins.map((e) => `
+            <tr>
+              <td style="white-space:nowrap;">${esc(e.timestamp_ist)}</td>
+              <td><code>${esc(e.ip)}</code></td>
+              <td>${esc(e.device)}</td>
+              <td>${esc(e.method)}</td>
+            </tr>`).join("");
+        }
+      } catch (e) {
+        showAccountAlert(e.message || "Could not load account info.", true);
+      }
+    }
+
+    function closeAccountModal() {
+      document.getElementById("accountModal").classList.add("hidden");
+    }
+
+    function showAccountAlert(msg, isErr = false) {
+      const el = document.getElementById("accountAlert");
+      el.textContent = msg;
+      el.className = "alert" + (isErr ? " err" : "");
+      el.classList.remove("hidden");
+    }
+
+    async function changePassword(event) {
+      if (event) event.preventDefault();
+      const current_password = document.getElementById("cpCurrent").value;
+      const new_password = document.getElementById("cpNew").value;
+      try {
+        const data = await api("/auth/change-password", {
+          method: "POST",
+          body: JSON.stringify({ current_password, new_password }),
+        });
+        document.getElementById("changePwForm").reset();
+        showAccountAlert(data.message, false);
+      } catch (e) {
+        showAccountAlert(e.message || "Failed to update password.", true);
+      }
+    }
+
+    async function regenerateRecoveryCodes() {
+      const current_password = document.getElementById("regenPwInput").value;
+      if (!current_password) {
+        showAccountAlert("Enter your current password to regenerate recovery codes.", true);
+        return;
+      }
+      try {
+        const data = await api("/auth/recovery-codes/regenerate", {
+          method: "POST",
+          body: JSON.stringify({ current_password }),
+        });
+        document.getElementById("regenPwInput").value = "";
+        document.getElementById("acctCodeCount").textContent = data.remaining_recovery_codes;
+        closeAccountModal();
+        openRecoveryCodesModal(data.recovery_codes, document.getElementById("acctUsername").textContent);
+      } catch (e) {
+        showAccountAlert(e.message || "Could not regenerate codes.", true);
+      }
+    }
+
+    async function logoutAllDevices() {
+      try {
+        await api("/auth/logout-all", { method: "POST" });
+        closeAccountModal();
+        notify("Signed out from all devices.");
+        await logout(false);
+      } catch (e) {
+        showAccountAlert(e.message || "Failed to sign out all devices.", true);
       }
     }
 
@@ -1542,13 +1836,16 @@
       document.getElementById("authView").classList.remove("hidden");
       document.getElementById("appView").classList.add("hidden");
       document.getElementById("logoutBtn").classList.add("hidden");
+      document.getElementById("userBadge").classList.add("hidden");
       document.getElementById("userBadge").textContent = "";
     }
 
     async function initSession() {
       try {
         const me = await api("/users/me");
-        document.getElementById("userBadge").textContent = "@" + me.username + " (" + me.role + ")";
+        const badge = document.getElementById("userBadge");
+        badge.textContent = "@" + me.username + " (" + me.role + ")";
+        badge.classList.remove("hidden");
         document.getElementById("logoutBtn").classList.remove("hidden");
         document.getElementById("authView").classList.add("hidden");
         document.getElementById("appView").classList.remove("hidden");
@@ -2141,6 +2438,69 @@
       <div class="row" style="justify-content: flex-end; margin-top: 16px;">
         <button type="button" onclick="closeApiKeyModal()">I've Saved It</button>
       </div>
+    </div>
+  </div>
+  <!-- ONE-TIME RECOVERY CODES MODAL -->
+  <div id="recoveryCodesModal" class="modal-backdrop hidden" onclick="if (event.target === this) closeRecoveryCodesModal()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="recoveryModalTitle">
+      <h3 id="recoveryModalTitle" style="margin-bottom: 6px;">Save Your Recovery Codes</h3>
+      <p class="muted" style="margin-top: 0;">
+        Store these 6 one-time codes for <strong id="recoveryModalUser"></strong> safely. CloudShield has no external email dependency — each code works <strong>once</strong> to reset your password if you ever forget it.
+      </p>
+      <div id="recoveryCodesGrid" class="recovery-grid"></div>
+      <div class="row" style="justify-content: space-between; margin-top: 14px;">
+        <div class="row">
+          <button type="button" class="secondary small" onclick="copyRecoveryCodes()">Copy All</button>
+          <button type="button" class="secondary small" onclick="downloadRecoveryCodes()">Download .txt</button>
+        </div>
+        <button type="button" onclick="closeRecoveryCodesModal()">I've Saved Them</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ACCOUNT SECURITY MODAL -->
+  <div id="accountModal" class="modal-backdrop hidden" onclick="if (event.target === this) closeAccountModal()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="accountModalTitle" style="max-width: 680px; max-height: 88vh; overflow-y: auto;">
+      <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
+        <h3 id="accountModalTitle" style="margin: 0;">Account Security</h3>
+        <button type="button" class="secondary small" onclick="closeAccountModal()">Close</button>
+      </div>
+      <div id="accountAlert" class="alert hidden"></div>
+      <div class="row" style="justify-content: space-between; padding: 12px 14px; border-radius: 12px; background: var(--code-bg); border: 1px solid var(--border); margin-bottom: 16px;">
+        <div>
+          <strong id="acctUsername" style="color:var(--heading);">—</strong>
+          <span class="muted" style="margin-left: 6px;">(<span id="acctRole">—</span>)</span>
+          <div id="acctEmail" class="muted" style="font-size: 12px;">—</div>
+        </div>
+        <div class="row">
+          <span class="badge">Recovery codes left: <strong id="acctCodeCount">0</strong></span>
+          <button type="button" class="danger small" onclick="logoutAllDevices()">Sign Out All Devices</button>
+        </div>
+      </div>
+
+      <div class="grid grid-2" style="margin-bottom: 16px;">
+        <form id="changePwForm" onsubmit="changePassword(event)" style="padding: 14px; border: 1px solid var(--border); border-radius: 12px;">
+          <h4 style="margin-bottom: 8px;">Change Password</h4>
+          <label>Current Password</label>
+          <input id="cpCurrent" type="password" autocomplete="current-password" required />
+          <label>New Strong Password</label>
+          <input id="cpNew" type="password" autocomplete="new-password" minlength="8" placeholder="8+ chars, A-Z, a-z, 0-9, symbol" required />
+          <button type="submit" class="small">Update Password</button>
+        </form>
+        <div style="padding: 14px; border: 1px solid var(--border); border-radius: 12px;">
+          <h4 style="margin-bottom: 8px;">Regenerate Recovery Codes</h4>
+          <p class="muted" style="margin-top: 0; font-size: 12px;">Replaces all unused recovery codes with 6 brand-new one-time codes.</p>
+          <label>Confirm Current Password</label>
+          <input id="regenPwInput" type="password" autocomplete="current-password" placeholder="Current password" />
+          <button type="button" class="secondary small" onclick="regenerateRecoveryCodes()">Generate New Codes</button>
+        </div>
+      </div>
+
+      <h4 style="margin-bottom: 8px;">Recent Login Activity (IST)</h4>
+      <table>
+        <thead><tr><th>Time (IST)</th><th>IP</th><th>Device</th><th>Method</th></tr></thead>
+        <tbody id="acctActivityBody"><tr><td colspan="4" class="muted">Loading...</td></tr></tbody>
+      </table>
     </div>
   </div>
 </body>

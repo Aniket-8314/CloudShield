@@ -47,13 +47,48 @@ def client(db_session):
 class FakeRedis:
     def __init__(self):
         self.counts: dict[str, int] = {}
+        self.kv: dict[str, str] = {}
+        self.ttls: dict[str, int] = {}
+        self.lists: dict[str, list[str]] = {}
 
     def incr(self, key: str) -> int:
         self.counts[key] = self.counts.get(key, 0) + 1
         return self.counts[key]
 
     def expire(self, key: str, ttl: int) -> bool:
+        self.ttls[key] = ttl
         return True
+
+    def ttl(self, key: str) -> int:
+        return self.ttls.get(key, -2) if key in self.kv else -2
+
+    def get(self, key: str):
+        return self.kv.get(key)
+
+    def set(self, key: str, value: str, ex=None) -> bool:
+        self.kv[key] = str(value)
+        if ex is not None:
+            self.ttls[key] = int(ex)
+        return True
+
+    def delete(self, *keys):
+        for key in keys:
+            self.kv.pop(key, None)
+            self.counts.pop(key, None)
+            self.ttls.pop(key, None)
+        return True
+
+    def lpush(self, key: str, value: str) -> int:
+        self.lists.setdefault(key, []).insert(0, value)
+        return len(self.lists[key])
+
+    def ltrim(self, key: str, start: int, end: int) -> bool:
+        if key in self.lists:
+            self.lists[key] = self.lists[key][start : end + 1]
+        return True
+
+    def lrange(self, key: str, start: int, end: int) -> list[str]:
+        return self.lists.get(key, [])[start : end + 1]
 
 
 def _make_user(db_session, username: str, role: str = "user"):
@@ -90,19 +125,20 @@ def test_register_validation_and_duplicate_email(client, db_session):
 
         bad_email = client.post(
             "/auth/register",
-            json={"username": "bademail", "email": "not-an-email", "password": "strongpassword1"},
+            json={"username": "bademail", "email": "not-an-email", "password": "StrongPassword!1"},
         )
         assert bad_email.status_code == 400
 
         first = client.post(
             "/auth/register",
-            json={"username": "alice_sec", "email": "alice@example.com", "password": "strongpassword1"},
+            json={"username": "alice_sec", "email": "alice@example.com", "password": "StrongPassword!1"},
         )
         assert first.status_code == 200
+        assert len(first.json()["recovery_codes"]) == 6
 
         dup_email = client.post(
             "/auth/register",
-            json={"username": "alice_sec2", "email": "alice@example.com", "password": "strongpassword1"},
+            json={"username": "alice_sec2", "email": "alice@example.com", "password": "StrongPassword!1"},
         )
         assert dup_email.status_code == 400
         assert "email" in dup_email.json()["detail"].lower()
@@ -112,12 +148,13 @@ def test_login_rate_limiting_blocks_brute_force(client, db_session):
     _make_user(db_session, "target_user")
     fake_redis = FakeRedis()
     with patch("app.api.auth.redis_client", fake_redis):
-        for _ in range(10):
+        # First 5 wrong attempts hit 401; next attempts are locked out (423) before hitting 429
+        for i in range(10):
             r = client.post(
                 "/auth/login",
                 data={"username": "target_user", "password": "wrongpassword"},
             )
-            assert r.status_code == 401
+            assert r.status_code == (401 if i < 5 else 423)
 
         blocked = client.post(
             "/auth/login",
@@ -245,7 +282,7 @@ def test_register_blocks_disposable_email_and_login_accepts_email(client, db_ses
             json={
                 "username": "burner_user",
                 "email": "temp123@mailinator.com",
-                "password": "strongpassword1",
+                "password": "StrongPassword!1",
             },
         )
         assert disposable.status_code == 400
@@ -256,7 +293,7 @@ def test_register_blocks_disposable_email_and_login_accepts_email(client, db_ses
             json={
                 "username": "bad user!!",
                 "email": "good@example.com",
-                "password": "strongpassword1",
+                "password": "StrongPassword!1",
             },
         )
         assert bad_username.status_code == 400
@@ -266,7 +303,7 @@ def test_register_blocks_disposable_email_and_login_accepts_email(client, db_ses
             json={
                 "username": "email_login_user",
                 "email": "EmailLogin@Example.com",
-                "password": "strongpassword1",
+                "password": "StrongPassword!1",
             },
         )
         assert ok_reg.status_code == 200
@@ -274,7 +311,7 @@ def test_register_blocks_disposable_email_and_login_accepts_email(client, db_ses
         # Login case-insensitively with email
         email_login = client.post(
             "/auth/login",
-            data={"username": "emaillogin@example.com", "password": "strongpassword1"},
+            data={"username": "emaillogin@example.com", "password": "StrongPassword!1"},
         )
         assert email_login.status_code == 200
         assert client.get("/users/me").json()["username"] == "email_login_user"
@@ -285,7 +322,7 @@ def test_register_blocks_disposable_email_and_login_accepts_email(client, db_ses
             json={
                 "username": "EMAIL_LOGIN_USER",
                 "email": "other@example.com",
-                "password": "strongpassword1",
+                "password": "StrongPassword!1",
             },
         )
         assert dup_case.status_code == 400
@@ -296,3 +333,130 @@ def test_register_blocks_disposable_email_and_login_accepts_email(client, db_ses
             data={"username": "emaillogin@example.com", "password": "wrongpassword"},
         )
         assert wrong_pw.status_code == 401
+
+
+def test_builtin_password_policy_antibot_recovery_and_logout_all(client, db_session):
+    import time
+
+    fake_redis = FakeRedis()
+    with patch("app.api.auth.redis_client", fake_redis):
+        # Weak password rejected server-side
+        no_sym = client.post(
+            "/auth/register",
+            json={"username": "dev_policy", "email": "devp@example.com", "password": "WeakPassword12"},
+        )
+        assert no_sym.status_code == 400
+
+        # Password containing username rejected
+        has_user = client.post(
+            "/auth/register",
+            json={"username": "dev_policy", "email": "devp@example.com", "password": "Dev_policy!99"},
+        )
+        assert has_user.status_code == 400
+
+        # Honeypot filled -> rejected
+        bot_hp = client.post(
+            "/auth/register",
+            json={
+                "username": "bot_user",
+                "email": "bot@example.com",
+                "password": "StrongPassword!9",
+                "website": "https://spam.example.com",
+            },
+        )
+        assert bot_hp.status_code == 400
+
+        # Submitted unrealistically fast -> rejected
+        bot_fast = client.post(
+            "/auth/register",
+            json={
+                "username": "fast_bot",
+                "email": "fast@example.com",
+                "password": "StrongPassword!9",
+                "form_started_at": time.time(),
+            },
+        )
+        assert bot_fast.status_code == 400
+
+        # Valid registration returns 6 one-time recovery codes
+        reg = client.post(
+            "/auth/register",
+            json={
+                "username": "safe_dev",
+                "email": "safedev@example.com",
+                "password": "InitialStrong!1",
+                "form_started_at": time.time() - 5,
+            },
+        )
+        assert reg.status_code == 200
+        codes = reg.json()["recovery_codes"]
+        assert len(codes) == 6
+
+        # Login captures old token & activity history
+        login_resp = client.post(
+            "/auth/login",
+            data={"username": "safe_dev", "password": "InitialStrong!1"},
+        )
+        assert login_resp.status_code == 200
+        old_token = login_resp.json()["access_token"]
+        old_headers = {"Authorization": f"Bearer {old_token}"}
+
+        activity = client.get("/auth/activity", headers=old_headers).json()
+        assert activity["remaining_recovery_codes"] == 6
+        assert len(activity["recent_logins"]) == 1
+        assert "IST" in activity["recent_logins"][0]["timestamp_ist"]
+
+        # Recover password using first one-time code -> invalidates old token!
+        rec = client.post(
+            "/auth/recover",
+            json={
+                "identifier": "safedev@example.com",
+                "recovery_code": codes[0],
+                "new_password": "RecoveredStrong!2",
+            },
+        )
+        assert rec.status_code == 200
+        assert rec.json()["remaining_recovery_codes"] == 5
+        assert client.get("/users/me", headers=old_headers).status_code == 401
+
+        # Reusing the burned recovery code fails
+        reuse = client.post(
+            "/auth/recover",
+            json={
+                "identifier": "safe_dev",
+                "recovery_code": codes[0],
+                "new_password": "AnotherStrong!3",
+            },
+        )
+        assert reuse.status_code == 401
+
+        # Login with recovered password & test change-password + logout-all
+        login2 = client.post(
+            "/auth/login",
+            data={"username": "safe_dev", "password": "RecoveredStrong!2"},
+        )
+        assert login2.status_code == 200
+        tok2 = login2.json()["access_token"]
+
+        cp = client.post(
+            "/auth/change-password",
+            headers={"Authorization": f"Bearer {tok2}"},
+            json={"current_password": "RecoveredStrong!2", "new_password": "FinalStrong!4"},
+        )
+        assert cp.status_code == 200
+        # Old Bearer token revoked, fresh cookie still works
+        assert client.get("/users/me", headers={"Authorization": f"Bearer {tok2}"}).status_code == 401
+        assert client.get("/users/me").status_code == 200
+
+        # Regenerate recovery codes replaces old codes with 6 fresh ones
+        regen = client.post(
+            "/auth/recovery-codes/regenerate",
+            json={"current_password": "FinalStrong!4"},
+        )
+        assert regen.status_code == 200
+        assert len(regen.json()["recovery_codes"]) == 6
+
+        # Logout all devices clears cookie and invalidates session
+        la = client.post("/auth/logout-all")
+        assert la.status_code == 200
+        assert client.get("/users/me").status_code == 401

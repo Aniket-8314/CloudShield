@@ -30,7 +30,11 @@ def ensure_schema(bind_engine=engine):
     inspector = inspect(bind_engine)
     existing_tables = set(inspector.get_table_names())
     migrations = {
-        "users": [("workspace_id", "INTEGER")],
+        "users": [
+            ("workspace_id", "INTEGER"),
+            ("token_version", "INTEGER NOT NULL DEFAULT 0"),
+            ("recovery_code_hashes", "VARCHAR"),
+        ],
         "workspaces": [
             ("slug", "VARCHAR"),
             ("owner_id", "INTEGER"),

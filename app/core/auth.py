@@ -66,6 +66,13 @@ def _decode_user_from_token(raw_token: str, db: Session) -> User:
     user = db.query(User).filter(User.id == int(user_id)).first()
     if user is None:
         raise credentials_exception
+
+    # Enforce instant revocation when user clicks "Sign Out All Devices" or changes password
+    token_tv = payload.get("tv")
+    user_tv = int(getattr(user, "token_version", 0) or 0)
+    if (token_tv is None and user_tv > 0) or (token_tv is not None and int(token_tv) != user_tv):
+        raise credentials_exception
+
     return user
 
 

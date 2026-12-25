@@ -10,6 +10,8 @@ class User(Base):
     email = Column(String, unique=True, index=True, nullable=False)
     hashed_password = Column(String, nullable=False)
     role = Column(String, default="user", nullable=False)
+    token_version = Column(Integer, default=0, nullable=False)
+    recovery_code_hashes = Column(String, nullable=True)
 
     # Optional default workspace reference (for JWT "sub" workspace_id)
     workspace_id = Column(Integer, ForeignKey('workspaces.id', ondelete='SET NULL'), nullable=True, index=True)
