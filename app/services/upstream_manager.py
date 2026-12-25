@@ -40,6 +40,67 @@ def _is_ip_forbidden(ip: str) -> bool:
     return False
 
 
+def validate_and_pin_upstream(url: str) -> str:
+    """Validate *url* against SSRF/transport rules and return the pinned IP string.
+
+    Resolving and validating once here lets ``forward_request`` connect straight
+    to the returned IP (with original ``Host`` + TLS ``sni_hostname``), closing
+    the DNS-rebinding TOCTOU window.
+    """
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Upstream URL must use http or https scheme",
+        )
+    env_name = os.getenv("ENV", getattr(settings, "ENV", "development")).lower()
+    if env_name == "production" and parsed.scheme != "https":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Upstream URL must use https in production",
+        )
+    if not parsed.hostname:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Upstream URL must contain a hostname",
+        )
+
+    # Localhost handling
+    if parsed.hostname in ("localhost", "127.0.0.1"):
+        if not settings.DEV_ALLOW_LOCAL_UPSTREAM:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Localhost upstreams are not allowed in this environment",
+            )
+        if env_name != "development":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Localhost upstreams are disallowed in production",
+            )
+        return parsed.hostname
+
+    # Resolve host freshly for pinning and verify every returned IP is safe
+    try:
+        infos = socket.getaddrinfo(parsed.hostname, None)
+        ips = list({info[4][0] for info in infos})
+    except socket.gaierror:
+        ips = _resolve_hostname(parsed.hostname)
+    if not ips:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unable to resolve upstream host: {parsed.hostname}",
+        )
+    for ip in ips:
+        if _is_ip_forbidden(ip):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Upstream resolves to forbidden network {ip}",
+            )
+    # Prefer IPv4 address for broadest upstream compatibility
+    ipv4 = [ip for ip in ips if ":" not in ip]
+    return ipv4[0] if ipv4 else ips[0]
+
+
 def validate_upstream_url(url: str) -> None:
     """Validate *url* against SSRF and transport rules.
 

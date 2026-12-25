@@ -199,6 +199,7 @@ def test_backup_upstream_failover_when_circuit_open(client, db_session):
         patch("app.services.circuit_breaker.redis_client", fake_redis),
         patch("app.services.rate_limiter.redis_client", fake_redis),
         patch("app.services.upstream_manager._resolve_hostname", return_value=["93.184.216.34"]),
+        patch("app.services.upstream_manager.socket.getaddrinfo", return_value=[(2, 1, 6, "", ("93.184.216.34", 0))]),
         patch("app.api.gateway.forward_request", side_effect=fake_forward),
     ):
         for _ in range(FAILURE_THRESHOLD):

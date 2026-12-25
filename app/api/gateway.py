@@ -29,7 +29,11 @@ from app.services.response_cache import (
     set_cached_response,
 )
 from app.services.signing import sign_upstream_request
-from app.services.upstream_manager import resolve_upstream, validate_upstream_url
+from app.services.upstream_manager import (
+    resolve_upstream,
+    validate_and_pin_upstream,
+    validate_upstream_url,
+)
 
 router = APIRouter(prefix="/gateway", tags=["Gateway"])
 saas_router = APIRouter(prefix="/g", tags=["SaaS Gateway"])
@@ -381,13 +385,13 @@ async def saas_gateway_proxy(
             headers={"Retry-After": str(retry_after), "X-Circuit-Breaker": "OPEN"},
         )
 
-    # 6. Resolve SSRF-validated upstream & write ALLOW audit record
+    # 6. Resolve SSRF-validated upstream & pin DNS IP to prevent rebinding TOCTOU
     upstream = resolve_upstream(db, workspace.id, upstream_path)
     target_url = upstream.url
     if not cb_ok and backup_url:
-        validate_upstream_url(backup_url)
         target_url = backup_url
         upstream_role_used = "backup"
+    pinned_ip = validate_and_pin_upstream(target_url)
 
     create_audit_log(
         db=db,
@@ -423,12 +427,13 @@ async def saas_gateway_proxy(
             extra_headers=extra_headers,
             query_string=request.url.query,
             forward_authorization=should_forward_auth,
+            pinned_ip=pinned_ip,
         )
     except HTTPException as exc:
         if upstream_role_used == "primary" and exc.status_code in (502, 504):
             cb_record_failure(workspace.id)
             if backup_url:
-                validate_upstream_url(backup_url)
+                backup_pinned_ip = validate_and_pin_upstream(backup_url)
                 upstream_role_used = "backup"
                 upstream_resp = await forward_request(
                     method=request.method,
@@ -438,6 +443,7 @@ async def saas_gateway_proxy(
                     extra_headers=extra_headers,
                     query_string=request.url.query,
                     forward_authorization=should_forward_auth,
+                    pinned_ip=backup_pinned_ip,
                 )
             else:
                 raise

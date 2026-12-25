@@ -1,13 +1,19 @@
 import os
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
 from redis.exceptions import RedisError
 from sqlalchemy.orm import Session
 
+from app.core.auth import SESSION_COOKIE_NAME
 from app.core.database import get_db
 from app.core.redis import redis_client
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.security import (
+    ACCESS_TOKEN_EXPIRE_MINUTES,
+    create_access_token,
+    hash_password,
+    verify_password,
+)
 from app.models.user import User
 from app.services.ip_ban import get_client_ip
 
@@ -81,6 +87,7 @@ def register(
 @router.post("/login")
 def login(
     request: Request,
+    response: Response,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
@@ -94,4 +101,22 @@ def login(
 
     token = create_access_token({"sub": str(user.id)})
 
+    is_prod = os.getenv("ENV", "development").lower() == "production"
+    is_https = is_prod or request.url.scheme == "https"
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        secure=is_https,
+        samesite="lax",
+        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        path="/",
+    )
+
     return {"access_token": token, "token_type": "bearer"}
+
+
+@router.post("/logout")
+def logout(response: Response):
+    response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+    return {"message": "Logged out"}

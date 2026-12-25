@@ -31,6 +31,7 @@ def test_login():
 
 
 def test_users_me_without_token():
-    response = client.get("/users/me")
+    fresh_client = TestClient(app)
+    response = fresh_client.get("/users/me")
 
     assert response.status_code == 401

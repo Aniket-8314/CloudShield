@@ -174,3 +174,64 @@ def test_security_headers_and_dashboard_xss_protection(client, monkeypatch):
     assert "function esc(" in html
     assert "esc(a.resource)" in html
     assert "unbanIp('${b.ip}')" not in html
+    assert 'localStorage.setItem("cs_token"' not in html
+
+
+def test_httponly_cookie_auth_csrf_and_logout(client, db_session):
+    _make_user(db_session, "cookie_user")
+    fake_redis = FakeRedis()
+    with patch("app.api.auth.redis_client", fake_redis):
+        login_resp = client.post(
+            "/auth/login",
+            data={"username": "cookie_user", "password": "strongpass123"},
+        )
+    assert login_resp.status_code == 200
+    set_cookie = login_resp.headers.get("set-cookie", "").lower()
+    assert "cs_session=" in set_cookie
+    assert "httponly" in set_cookie
+    assert "samesite=lax" in set_cookie
+
+    # Authenticated using HttpOnly cookie alone (no Bearer header)
+    me_resp = client.get("/users/me")
+    assert me_resp.status_code == 200
+    assert me_resp.json()["username"] == "cookie_user"
+
+    # Cross-origin state-changing cookie request is blocked by CSRF guard
+    csrf_resp = client.post(
+        "/workspaces/",
+        headers={"Origin": "https://evil.example.com"},
+        json={"name": "EvilWS"},
+    )
+    assert csrf_resp.status_code == 403
+
+    # Logout clears session cookie
+    logout_resp = client.post("/auth/logout")
+    assert logout_resp.status_code == 200
+    assert client.get("/users/me").status_code == 401
+
+
+def test_dns_pinning_blocks_rebinding_and_preserves_sni():
+    from app.services.proxy import _apply_dns_pin
+    from app.services.upstream_manager import validate_and_pin_upstream
+
+    # Public IP is pinned cleanly
+    fake_public = [(2, 1, 6, "", ("93.184.216.34", 0))]
+    with patch("app.services.upstream_manager.socket.getaddrinfo", return_value=fake_public):
+        pinned = validate_and_pin_upstream("https://api.example.com/v1")
+    assert pinned == "93.184.216.34"
+
+    # Metadata/private IP is blocked
+    fake_meta = [(2, 1, 6, "", ("169.254.169.254", 0))]
+    with patch("app.services.upstream_manager.socket.getaddrinfo", return_value=fake_meta):
+        with pytest.raises(Exception) as exc_info:
+            validate_and_pin_upstream("https://rebind.example.com")
+        assert exc_info.value.status_code == 400
+
+    # URL rewritten to pinned IP while preserving Host & TLS SNI hostname
+    headers = {}
+    pinned_url, extensions = _apply_dns_pin(
+        "https://api.example.com:8443/orders?x=1", "93.184.216.34", headers
+    )
+    assert pinned_url == "https://93.184.216.34:8443/orders?x=1"
+    assert headers["Host"] == "api.example.com:8443"
+    assert extensions == {"sni_hostname": b"api.example.com"}

@@ -138,6 +138,7 @@ def test_membership_revocation_denies_subsequent_request(client, db_session):
     with (
         patch("app.services.rate_limiter.redis_client", fake_redis),
         patch("app.services.upstream_manager._resolve_hostname", return_value=["93.184.216.34"]),
+        patch("app.services.upstream_manager.socket.getaddrinfo", return_value=[(2, 1, 6, "", ("93.184.216.34", 0))]),
         patch("app.api.gateway.forward_request", new=AsyncMock(return_value=mock_resp)),
     ):
         allowed_resp = client.get(
@@ -197,6 +198,7 @@ def test_audit_log_records_workspace_request_and_upstream_id(client, db_session)
     with (
         patch("app.services.rate_limiter.redis_client", fake_redis),
         patch("app.services.upstream_manager._resolve_hostname", return_value=["93.184.216.34"]),
+        patch("app.services.upstream_manager.socket.getaddrinfo", return_value=[(2, 1, 6, "", ("93.184.216.34", 0))]),
         patch("app.api.gateway.forward_request", new=AsyncMock(return_value=mock_resp)),
     ):
         # 1. ALLOW request in ws1

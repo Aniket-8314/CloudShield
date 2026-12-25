@@ -844,7 +844,8 @@
   </div>
 
   <script>
-    let token = localStorage.getItem("cs_token") || "";
+    // Remove any legacy localStorage JWT (sessions now use HttpOnly cookies)
+    localStorage.removeItem("cs_token");
     let activeWorkspaceId = localStorage.getItem("cs_ws_id") || "";
     let workspaces = [];
 
@@ -902,8 +903,7 @@
 
     async function api(path, opts = {}) {
       const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
-      if (token) headers["Authorization"] = "Bearer " + token;
-      const res = await fetch(path, Object.assign({}, opts, { headers }));
+      const res = await fetch(path, Object.assign({ credentials: "same-origin" }, opts, { headers }));
       if (res.status === 204) return null;
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.detail || "Request failed (" + res.status + ")");
@@ -930,18 +930,19 @@
           username: document.getElementById("loginUsername").value.trim(),
           password: document.getElementById("loginPassword").value,
         });
-        const res = await fetch("/auth/login", { method: "POST", body });
+        const res = await fetch("/auth/login", { method: "POST", body, credentials: "same-origin" });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Login failed");
-        token = data.access_token;
-        localStorage.setItem("cs_token", token);
         await initSession();
       } catch (e) { notify(e.message, true); }
     }
 
-    function logout() {
+    async function logout(callServer = true) {
       closeApiKeyModal();
-      token = "";
+      closeCreateWsModal();
+      if (callServer) {
+        try { await fetch("/auth/logout", { method: "POST", credentials: "same-origin" }); } catch (_) {}
+      }
       activeWorkspaceId = "";
       localStorage.removeItem("cs_token");
       localStorage.removeItem("cs_ws_id");
@@ -952,7 +953,6 @@
     }
 
     async function initSession() {
-      if (!token) return;
       try {
         const me = await api("/users/me");
         document.getElementById("userBadge").textContent = "@" + me.username + " (" + me.role + ")";
@@ -961,7 +961,7 @@
         document.getElementById("appView").classList.remove("hidden");
         await loadWorkspaces();
       } catch (e) {
-        logout();
+        logout(false);
       }
     }
 
@@ -1261,7 +1261,7 @@
       const qs = params.toString() ? `?${params.toString()}` : "";
       try {
         const res = await fetch(`/workspaces/${activeWorkspaceId}/audit-logs/export${qs}`, {
-          headers: { Authorization: "Bearer " + token },
+          credentials: "same-origin",
         });
         if (!res.ok) throw new Error("Failed to export CSV");
         const blob = await res.blob();

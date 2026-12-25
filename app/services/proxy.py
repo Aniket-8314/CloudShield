@@ -1,5 +1,6 @@
+import ipaddress
 from typing import Dict, Optional
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlunparse
 
 import httpx
 from fastapi import HTTPException, Request, status
@@ -41,6 +42,35 @@ def _sanitize_headers(in_headers: Headers) -> Dict[str, str]:
     return out
 
 
+def _is_ip_literal(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
+def _apply_dns_pin(
+    url: str, pinned_ip: Optional[str], out_headers: Dict[str, str]
+) -> tuple[str, Optional[dict]]:
+    """Rewrite *url* to connect to *pinned_ip* while preserving Host & TLS SNI."""
+    if not pinned_ip:
+        return url, None
+    parsed = urlparse(url)
+    host = parsed.hostname
+    if not host or _is_ip_literal(host) or not _is_ip_literal(pinned_ip):
+        return url, None
+
+    pinned_host = f"[{pinned_ip}]" if ":" in pinned_ip else pinned_ip
+    netloc = f"{pinned_host}:{parsed.port}" if parsed.port else pinned_host
+    pinned_url = urlunparse(parsed._replace(netloc=netloc))
+    out_headers["Host"] = parsed.netloc
+    extensions = (
+        {"sni_hostname": host.encode("ascii")} if parsed.scheme == "https" else None
+    )
+    return pinned_url, extensions
+
+
 async def forward_request(
     method: str,
     upstream_url: str,
@@ -49,6 +79,7 @@ async def forward_request(
     extra_headers: Optional[Dict[str, str]] = None,
     query_string: str = "",
     forward_authorization: bool = False,
+    pinned_ip: Optional[str] = None,
 ) -> httpx.Response:
     """Forward request to *upstream_url* preserving path and optional query string.
 
@@ -56,6 +87,8 @@ async def forward_request(
     - When ``forward_authorization=True``, the inbound ``Authorization`` header
       is passed through so backends with their own JWT login continue working
       when callers authenticate to CloudShield via ``X-API-Key``.
+    - When ``pinned_ip`` is given, connects directly to that validated IP while
+      preserving ``Host`` and TLS ``sni_hostname`` (closes DNS-rebinding TOCTOU).
     - Optional ``extra_headers`` (such as CloudShield HMAC origin-verification headers)
       are added after sanitization.
     - Enforces response size limits and validates ``Location`` headers to block
@@ -74,6 +107,8 @@ async def forward_request(
     if extra_headers:
         out_headers.update(extra_headers)
 
+    target_url, extensions = _apply_dns_pin(url, pinned_ip, out_headers)
+
     timeout = httpx.Timeout(
         settings.PROXY_READ_TIMEOUT_SECONDS,
         connect=settings.PROXY_CONNECT_TIMEOUT_SECONDS,
@@ -84,9 +119,10 @@ async def forward_request(
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
             response = await client.request(
                 method=method,
-                url=url,
+                url=target_url,
                 headers=out_headers,
                 content=body if body else None,
+                extensions=extensions,
             )
     except httpx.TimeoutException as exc:
         raise HTTPException(

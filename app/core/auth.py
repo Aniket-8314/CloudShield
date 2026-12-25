@@ -2,7 +2,9 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import Depends, Header, HTTPException, status
+from urllib.parse import urlparse
+
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
@@ -15,8 +17,25 @@ from app.models.user import User
 from app.models.workspace import Workspace
 from app.services.signing import hash_api_key, verify_api_key_hash
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+SESSION_COOKIE_NAME = "cs_session"
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
 oauth2_scheme_optional = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
+
+
+def _check_csrf_for_cookie(request: Request) -> None:
+    """Block cross-site state-changing requests authenticated via cookie."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return
+    origin = request.headers.get("origin") or request.headers.get("referer")
+    if not origin:
+        return
+    origin_host = urlparse(origin).netloc.lower()
+    req_host = (request.headers.get("host") or "").lower()
+    if origin_host and req_host and origin_host != req_host:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cross-site cookie request blocked (CSRF protection)",
+        )
 
 
 @dataclass
@@ -31,7 +50,9 @@ class WorkspacePrincipal:
 
 
 def get_current_user(
-    token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)
+    request: Request,
+    token: Optional[str] = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
 ):
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -39,8 +60,20 @@ def get_current_user(
         headers={"WWW-Authenticate": "Bearer"},
     )
 
+    used_cookie = False
+    raw_token = token
+    if not raw_token:
+        raw_token = request.cookies.get(SESSION_COOKIE_NAME)
+        used_cookie = bool(raw_token)
+
+    if not raw_token:
+        raise credentials_exception
+
+    if used_cookie:
+        _check_csrf_for_cookie(request)
+
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(raw_token, SECRET_KEY, algorithms=[ALGORITHM])
 
         user_id = payload.get("sub")
 

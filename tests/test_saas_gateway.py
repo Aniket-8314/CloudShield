@@ -171,6 +171,7 @@ def test_self_serve_workspace_api_key_wildcard_policy_and_hmac_proxy(client, db_
         extra_headers=None,
         query_string="",
         forward_authorization=False,
+        pinned_ip=None,
     ):
         captured["method"] = method
         captured["upstream_url"] = upstream_url
@@ -178,11 +179,13 @@ def test_self_serve_workspace_api_key_wildcard_policy_and_hmac_proxy(client, db_
         captured["extra_headers"] = extra_headers
         captured["query_string"] = query_string
         captured["forward_authorization"] = forward_authorization
+        captured["pinned_ip"] = pinned_ip
         return mock_upstream_resp
 
     with (
         patch("app.services.rate_limiter.redis_client", fake_redis),
         patch("app.services.upstream_manager._resolve_hostname", return_value=["93.184.216.34"]),
+        patch("app.services.upstream_manager.socket.getaddrinfo", return_value=[(2, 1, 6, "", ("93.184.216.34", 0))]),
         patch("app.api.gateway.forward_request", side_effect=fake_forward),
     ):
         proxy_resp = client.get(
