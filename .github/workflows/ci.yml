@@ -31,5 +31,4 @@ jobs:
       - name: Install pip-audit
         run: pip install pip-audit
       - name: Scan Python dependencies for known CVEs
-        continue-on-error: true
         run: pip-audit -r requirements.txt

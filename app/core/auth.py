@@ -6,7 +6,8 @@ from urllib.parse import urlparse
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
+import jwt
+from jwt.exceptions import PyJWTError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -57,10 +58,12 @@ def _decode_user_from_token(raw_token: str, db: Session) -> User:
     )
     try:
         payload = jwt.decode(raw_token, SECRET_KEY, algorithms=[ALGORITHM])
+        if payload.get("purpose") is not None:
+            raise credentials_exception
         user_id = payload.get("sub")
         if user_id is None:
             raise credentials_exception
-    except JWTError:
+    except (PyJWTError, ValueError, TypeError):
         raise credentials_exception
 
     user = db.query(User).filter(User.id == int(user_id)).first()

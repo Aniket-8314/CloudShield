@@ -34,6 +34,8 @@ def ensure_schema(bind_engine=engine):
             ("workspace_id", "INTEGER"),
             ("token_version", "INTEGER NOT NULL DEFAULT 0"),
             ("recovery_code_hashes", "VARCHAR"),
+            ("totp_secret", "VARCHAR"),
+            ("totp_enabled", "BOOLEAN NOT NULL DEFAULT FALSE"),
         ],
         "workspaces": [
             ("slug", "VARCHAR"),

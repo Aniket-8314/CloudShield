@@ -8,6 +8,10 @@ import secrets
 import time
 from typing import Optional
 
+import jwt
+from jwt.exceptions import PyJWTError
+import pyotp
+import segno
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
@@ -20,6 +24,7 @@ from app.core.database import get_db
 from app.core.redis import redis_client
 from app.core.security import (
     ACCESS_TOKEN_EXPIRE_MINUTES,
+    ALGORITHM,
     SECRET_KEY,
     create_access_token,
     hash_password,
@@ -328,6 +333,63 @@ class CurrentPasswordRequest(BaseModel):
     current_password: str = Field(..., min_length=1, max_length=128)
 
 
+class TwoFactorCodeRequest(BaseModel):
+    code: str = Field(..., min_length=6, max_length=20)
+
+
+class TwoFactorDisableRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=128)
+    code: str = Field(..., min_length=6, max_length=20)
+
+
+class TwoFactorVerifyRequest(BaseModel):
+    challenge_token: str = Field(..., min_length=10, max_length=2048)
+    code: str = Field(..., min_length=6, max_length=20)
+
+
+def _create_2fa_challenge(user: User) -> str:
+    expire = datetime.now(timezone.utc) + timedelta(minutes=5)
+    payload = {
+        "sub": str(user.id),
+        "tv": int(getattr(user, "token_version", 0) or 0),
+        "purpose": "2fa",
+        "exp": expire,
+    }
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def _verify_totp_or_consume_recovery(
+    user: User, code: str, db: Session
+) -> Optional[str]:
+    """Return ``'totp'`` or ``'recovery_code'`` if valid, else ``None``."""
+    clean = re.sub(r"[\s-]", "", (code or "")).upper()
+    if user.totp_enabled and user.totp_secret and clean.isdigit() and len(clean) == 6:
+        totp = pyotp.TOTP(user.totp_secret)
+        if totp.verify(clean, valid_window=1):
+            # Prevent replaying the exact same 6-digit code inside the 90s window
+            try:
+                fresh = redis_client.set(
+                    f"cs_totp_used:{user.id}:{clean}", "1", nx=True, ex=90
+                )
+                if fresh is None:
+                    return None
+            except RedisError:
+                pass
+            return "totp"
+
+    # Also allow one-time recovery code as 2FA fallback
+    hashes = _load_recovery_hashes(user)
+    cand = _hash_recovery_code(user.id, code)
+    legacy = _legacy_hash_recovery_code(user.id, code)
+    for idx, stored in enumerate(hashes):
+        if hmac.compare_digest(stored, cand) or hmac.compare_digest(stored, legacy):
+            hashes.pop(idx)
+            user.recovery_code_hashes = json.dumps(hashes)
+            db.commit()
+            return "recovery_code"
+    return None
+
+
 @router.post("/register")
 def register(
     data: RegisterRequest, request: Request, db: Session = Depends(get_db)
@@ -418,6 +480,13 @@ def login(
             _record_login_failure(user.username)
         raise HTTPException(status_code=401, detail="Invalid username/email or password")
 
+    # If built-in offline TOTP 2FA is enabled, require the second step first
+    if bool(getattr(user, "totp_enabled", False)) and getattr(user, "totp_secret", None):
+        return {
+            "two_factor_required": True,
+            "challenge_token": _create_2fa_challenge(user),
+        }
+
     _clear_login_failures(identifier)
     _clear_login_failures(user.username)
     _clear_login_failures(user.email)
@@ -425,6 +494,118 @@ def login(
 
     token = _set_session_cookie(request, response, user)
     return {"access_token": token, "token_type": "bearer"}
+
+
+@router.post("/2fa/verify")
+def verify_two_factor_login(
+    data: TwoFactorVerifyRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """Complete login by verifying a 6-digit TOTP code or one-time recovery code."""
+    client_ip = get_client_ip(request)
+    _auth_rate_limit("2fa", client_ip, LOGIN_LIMIT_PER_MIN)
+
+    try:
+        payload = jwt.decode(data.challenge_token, SECRET_KEY, algorithms=[ALGORITHM])
+        if payload.get("purpose") != "2fa":
+            raise HTTPException(status_code=401, detail="Invalid 2FA challenge")
+        user_id = int(payload["sub"])
+        tok_tv = int(payload.get("tv", 0))
+    except (PyJWTError, KeyError, ValueError, TypeError):
+        raise HTTPException(status_code=401, detail="2FA challenge expired or invalid")
+
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user or int(getattr(user, "token_version", 0) or 0) != tok_tv:
+        raise HTTPException(status_code=401, detail="2FA challenge expired or invalid")
+
+    _check_account_lockout(user.username)
+    method = _verify_totp_or_consume_recovery(user, data.code, db)
+    if not method:
+        _record_login_failure(user.username)
+        raise HTTPException(status_code=401, detail="Invalid authenticator or recovery code")
+
+    _clear_login_failures(user.username)
+    _clear_login_failures(user.email)
+    _record_login_activity(user.id, request, method=f"password+{method}")
+    token = _set_session_cookie(request, response, user)
+    return {"access_token": token, "token_type": "bearer"}
+
+
+@router.post("/2fa/setup")
+def setup_two_factor(
+    data: CurrentPasswordRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Generate a new encrypted TOTP secret and local inline SVG QR code (offline)."""
+    if not verify_password(data.current_password, current_user.hashed_password):
+        raise HTTPException(status_code=401, detail="Current password is incorrect")
+
+    secret = pyotp.random_base32()
+    current_user.totp_secret = secret
+    current_user.totp_enabled = False
+    db.commit()
+
+    totp = pyotp.TOTP(secret)
+    otpauth_uri = totp.provisioning_uri(
+        name=current_user.email or current_user.username, issuer_name="CloudShield"
+    )
+    qr = segno.make(otpauth_uri, error="m")
+    qr_data_uri = qr.svg_data_uri(scale=4, border=2, dark="#0f172a", light="#ffffff")
+    return {
+        "secret": secret,
+        "otpauth_uri": otpauth_uri,
+        "qr_data_uri": qr_data_uri,
+    }
+
+
+@router.post("/2fa/enable")
+def enable_two_factor(
+    data: TwoFactorCodeRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Confirm the 6-digit authenticator code to activate built-in 2FA."""
+    if not getattr(current_user, "totp_secret", None):
+        raise HTTPException(status_code=400, detail="Run 2FA setup first")
+
+    clean = re.sub(r"[\s-]", "", data.code)
+    if not (clean.isdigit() and len(clean) == 6):
+        raise HTTPException(status_code=400, detail="Enter a valid 6-digit code")
+
+    if not pyotp.TOTP(current_user.totp_secret).verify(clean, valid_window=1):
+        raise HTTPException(status_code=401, detail="Invalid 6-digit verification code")
+
+    current_user.totp_enabled = True
+    db.commit()
+    return {"message": "Two-factor authentication enabled.", "totp_enabled": True}
+
+
+@router.post("/2fa/disable")
+def disable_two_factor(
+    data: TwoFactorDisableRequest,
+    request: Request,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Disable 2FA after verifying current password and a valid TOTP/recovery code."""
+    if not verify_password(data.current_password, current_user.hashed_password):
+        raise HTTPException(status_code=401, detail="Current password is incorrect")
+    if not getattr(current_user, "totp_enabled", False):
+        return {"message": "2FA is already disabled.", "totp_enabled": False}
+
+    if not _verify_totp_or_consume_recovery(current_user, data.code, db):
+        raise HTTPException(status_code=401, detail="Invalid authenticator or recovery code")
+
+    current_user.totp_enabled = False
+    current_user.totp_secret = None
+    current_user.token_version = int(getattr(current_user, "token_version", 0) or 0) + 1
+    db.commit()
+    _set_session_cookie(request, response, current_user)
+    return {"message": "Two-factor authentication disabled.", "totp_enabled": False}
 
 
 @router.post("/logout")
@@ -562,6 +743,7 @@ def get_login_activity(
         "username": current_user.username,
         "email": current_user.email,
         "role": current_user.role,
+        "totp_enabled": bool(getattr(current_user, "totp_enabled", False)),
         "remaining_recovery_codes": len(_load_recovery_hashes(current_user)),
         "recent_logins": events,
     }

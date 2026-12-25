@@ -294,7 +294,7 @@
     <div class="row">
       <a class="btn btn-secondary" href="/docs">Swagger API</a>
       <a class="btn btn-primary" href="/dashboard">Open Dashboard →</a>
-      <button id="themeToggle" type="button" class="theme-toggle" onclick="toggleTheme()" title="Switch theme" aria-label="Switch theme"></button>
+      <button id="themeToggle" type="button" class="theme-toggle" title="Switch theme" aria-label="Switch theme"></button>
     </div>
   </header>
 
@@ -460,7 +460,7 @@
           </ol>
           <p class="muted" style="margin-bottom:4px;"><strong>FastAPI (Python)</strong></p>
           <div class="code-wrap">
-            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+            <button class="copy-btn">Copy</button>
             <pre>import hmac, hashlib, os, time
 from fastapi import Request
 from fastapi.responses import JSONResponse
@@ -483,7 +483,7 @@ async def verify_cloudshield(request: Request, call_next):
           </div>
           <p class="muted" style="margin-bottom:4px;"><strong>Express.js (Node)</strong></p>
           <div class="code-wrap">
-            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+            <button class="copy-btn">Copy</button>
             <pre>const crypto = require("crypto");
 
 function verifyCloudShield(req, res, next) {
@@ -511,13 +511,13 @@ app.use(verifyCloudShield);</pre>
           <h3>Point Your Frontend to CloudShield</h3>
           <p>Update your frontend environment variables (e.g. on Vercel) and redeploy:</p>
           <div class="code-wrap">
-            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+            <button class="copy-btn">Copy</button>
             <pre>VITE_API_URL=https://&lt;your-cloudshield&gt;.onrender.com/g/&lt;your-slug&gt;
 VITE_API_KEY=&lt;your-cs_live-key&gt;</pre>
           </div>
           <p class="muted" style="margin-bottom:4px;"><strong>Axios Interceptor Example</strong></p>
           <div class="code-wrap">
-            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+            <button class="copy-btn">Copy</button>
             <pre>import axios from 'axios';
 
 const api = axios.create({ baseURL: import.meta.env.VITE_API_URL });
@@ -537,7 +537,7 @@ export default api;</pre>
           <span class="step-tag">Step 7 · Verify</span>
           <h3>Test Direct Block &amp; Run Security Score</h3>
           <div class="code-wrap">
-            <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+            <button class="copy-btn">Copy</button>
             <pre># Direct bypass MUST return 403 Forbidden:
 curl.exe -i "https://&lt;your-backend&gt;.onrender.com/"
 
@@ -701,7 +701,7 @@ curl.exe -i "https://&lt;your-cloudshield&gt;.onrender.com/g/&lt;slug&gt;/" -H "
         <h2>Self-Hosting Guide (Docker &amp; Render Free Tier)</h2>
         <h3>Local Docker Compose</h3>
         <div class="code-wrap">
-          <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+          <button class="copy-btn">Copy</button>
           <pre>git clone https://github.com/Aniket-8314/CloudShield.git
 cd CloudShield
 docker compose up -d --build</pre>
@@ -749,54 +749,6 @@ docker compose up -d --build</pre>
     </main>
   </div>
 
-  <script>
-    const SUN_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`;
-    const MOON_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
-
-    function applyTheme(theme) {
-      document.documentElement.setAttribute("data-theme", theme);
-      localStorage.setItem("cs_theme", theme);
-      const btn = document.getElementById("themeToggle");
-      if (btn) {
-        const isLight = theme === "light";
-        btn.innerHTML = isLight ? MOON_ICON : SUN_ICON;
-        const label = isLight ? "Switch to dark mode" : "Switch to light mode";
-        btn.setAttribute("title", label);
-        btn.setAttribute("aria-label", label);
-      }
-    }
-
-    function toggleTheme() {
-      const current = document.documentElement.getAttribute("data-theme") || "dark";
-      applyTheme(current === "dark" ? "light" : "dark");
-    }
-
-    function copyCode(btn) {
-      const pre = btn.parentElement.querySelector("pre");
-      navigator.clipboard.writeText(pre.textContent);
-      const prev = btn.textContent;
-      btn.textContent = "Copied!";
-      setTimeout(() => { btn.textContent = prev; }, 1800);
-    }
-
-    // Highlight active section in left sidebar while scrolling
-    const tocLinks = Array.from(document.querySelectorAll("aside.toc a"));
-    const sections = tocLinks.map((a) => document.querySelector(a.getAttribute("href"))).filter(Boolean);
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            tocLinks.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === "#" + entry.target.id));
-          }
-        });
-      },
-      { rootMargin: "-20% 0px -65% 0px" }
-    );
-    sections.forEach((s) => observer.observe(s));
-
-    const savedTheme = localStorage.getItem("cs_theme")
-      || (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
-    applyTheme(savedTheme);
-  </script>
+  <script src="/static/home.js" defer></script>
 </body>
 </html>

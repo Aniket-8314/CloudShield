@@ -205,18 +205,24 @@ def test_security_headers_and_dashboard_xss_protection(client, monkeypatch):
     assert resp.headers.get("Referrer-Policy") == "no-referrer"
     assert "camera=()" in resp.headers.get("Permissions-Policy", "")
     assert "max-age=31536000" in resp.headers.get("Strict-Transport-Security", "")
-    assert "frame-ancestors 'none'" in resp.headers.get("Content-Security-Policy", "")
-    assert "connect-src 'self'" in resp.headers.get("Content-Security-Policy", "")
-    assert "form-action 'self'" in resp.headers.get("Content-Security-Policy", "")
-    assert "frame-src 'none'" in resp.headers.get("Content-Security-Policy", "")
-    assert "upgrade-insecure-requests" in resp.headers.get("Content-Security-Policy", "")
+    csp = resp.headers.get("Content-Security-Policy", "")
+    assert "frame-ancestors 'none'" in csp
+    assert "script-src 'self';" in csp
+    assert "script-src 'self' 'unsafe-inline'" not in csp
+    assert "connect-src 'self'" in csp
+    assert "form-action 'self'" in csp
+    assert "frame-src 'none'" in csp
+    assert "upgrade-insecure-requests" in csp
     assert resp.headers.get("X-XSS-Protection") == "0"
 
     html = Path("app/static/dashboard.html").read_text(encoding="utf-8")
-    assert "function esc(" in html
-    assert "esc(a.resource)" in html
-    assert "unbanIp('${b.ip}')" not in html
-    assert 'localStorage.setItem("cs_token"' not in html
+    js = Path("app/static/dashboard.js").read_text(encoding="utf-8")
+    assert '<script src="/static/dashboard.js" defer></script>' in html
+    assert "onclick=" not in html
+    assert "function esc(" in js
+    assert "esc(a.resource)" in js
+    assert "unbanIp('${b.ip}')" not in js
+    assert 'localStorage.setItem("cs_token"' not in js
 
 
 def test_httponly_cookie_auth_csrf_and_logout(client, db_session):
@@ -569,3 +575,101 @@ def test_lockout_fails_closed_in_prod_nonce_replay_and_legacy_recovery(
         )
         assert rec.status_code == 200
         assert rec.json()["remaining_recovery_codes"] == 0
+
+
+def test_builtin_offline_totp_2fa_setup_login_replay_and_disable(client, db_session):
+    import pyotp
+    from sqlalchemy import text
+    from app.core.crypto import ENC_PREFIX
+
+    class TotpRedis(FakeRedis):
+        def set(self, key, value, nx=False, ex=None):
+            if nx and key in self.kv:
+                return None
+            self.kv[key] = str(value)
+            if ex is not None:
+                self.ttls[key] = int(ex)
+            return True
+
+    fake_redis = TotpRedis()
+    with patch("app.api.auth.redis_client", fake_redis):
+        reg = client.post(
+            "/auth/register",
+            json={
+                "username": "totp_user",
+                "email": "totp@example.com",
+                "password": "StrongPassword!7",
+            },
+        )
+        assert reg.status_code == 200
+        codes = reg.json()["recovery_codes"]
+
+        login1 = client.post(
+            "/auth/login",
+            data={"username": "totp_user", "password": "StrongPassword!7"},
+        )
+        assert login1.status_code == 200
+
+        # Setup generates offline SVG QR data URI & stores encrypted secret
+        setup = client.post(
+            "/auth/2fa/setup",
+            json={"current_password": "StrongPassword!7"},
+        )
+        assert setup.status_code == 200
+        secret = setup.json()["secret"]
+        assert setup.json()["qr_data_uri"].startswith("data:image/svg+xml")
+
+        raw_secret = db_session.execute(
+            text("SELECT totp_secret FROM users WHERE username = 'totp_user'")
+        ).fetchone()[0]
+        assert raw_secret.startswith(ENC_PREFIX)
+        assert secret not in raw_secret
+
+        # Wrong 6-digit code rejected; valid code enables 2FA
+        assert client.post("/auth/2fa/enable", json={"code": "000000"}).status_code == 401
+        valid_code = pyotp.TOTP(secret).now()
+        en = client.post("/auth/2fa/enable", json={"code": valid_code})
+        assert en.status_code == 200 and en.json()["totp_enabled"] is True
+
+        # Logout, then login returns 2FA challenge instead of session cookie
+        client.post("/auth/logout")
+        chal_resp = client.post(
+            "/auth/login",
+            data={"username": "totp_user", "password": "StrongPassword!7"},
+        )
+        assert chal_resp.status_code == 200
+        chal_data = chal_resp.json()
+        assert chal_data["two_factor_required"] is True
+        assert "access_token" not in chal_data
+        challenge = chal_data["challenge_token"]
+
+        # Pre-2FA challenge token MUST NOT grant access to protected routes
+        assert client.get(
+            "/users/me", headers={"Authorization": f"Bearer {challenge}"}
+        ).status_code == 401
+
+        # Verify with valid 6-digit code succeeds
+        ok_verify = client.post(
+            "/auth/2fa/verify",
+            json={"challenge_token": challenge, "code": valid_code},
+        )
+        assert ok_verify.status_code == 200
+        assert client.get("/users/me").status_code == 200
+
+        # Replaying the exact same 6-digit TOTP code inside 90s is rejected
+        replay_verify = client.post(
+            "/auth/2fa/verify",
+            json={"challenge_token": challenge, "code": valid_code},
+        )
+        assert replay_verify.status_code == 401
+
+        # Recovery code works as 2FA fallback & disables 2FA cleanly
+        dis = client.post(
+            "/auth/2fa/disable",
+            json={"current_password": "StrongPassword!7", "code": codes[0]},
+        )
+        assert dis.status_code == 200 and dis.json()["totp_enabled"] is False
+        raw_after = db_session.execute(
+            text("SELECT totp_secret FROM users WHERE username = 'totp_user'")
+        ).fetchone()[0]
+        assert raw_after is None
