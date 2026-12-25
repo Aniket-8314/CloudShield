@@ -235,3 +235,64 @@ def test_dns_pinning_blocks_rebinding_and_preserves_sni():
     assert pinned_url == "https://93.184.216.34:8443/orders?x=1"
     assert headers["Host"] == "api.example.com:8443"
     assert extensions == {"sni_hostname": b"api.example.com"}
+
+
+def test_register_blocks_disposable_email_and_login_accepts_email(client, db_session):
+    fake_redis = FakeRedis()
+    with patch("app.api.auth.redis_client", fake_redis):
+        disposable = client.post(
+            "/auth/register",
+            json={
+                "username": "burner_user",
+                "email": "temp123@mailinator.com",
+                "password": "strongpassword1",
+            },
+        )
+        assert disposable.status_code == 400
+        assert "disposable" in disposable.json()["detail"].lower()
+
+        bad_username = client.post(
+            "/auth/register",
+            json={
+                "username": "bad user!!",
+                "email": "good@example.com",
+                "password": "strongpassword1",
+            },
+        )
+        assert bad_username.status_code == 400
+
+        ok_reg = client.post(
+            "/auth/register",
+            json={
+                "username": "email_login_user",
+                "email": "EmailLogin@Example.com",
+                "password": "strongpassword1",
+            },
+        )
+        assert ok_reg.status_code == 200
+
+        # Login case-insensitively with email
+        email_login = client.post(
+            "/auth/login",
+            data={"username": "emaillogin@example.com", "password": "strongpassword1"},
+        )
+        assert email_login.status_code == 200
+        assert client.get("/users/me").json()["username"] == "email_login_user"
+
+        # Case-insensitive duplicate username blocked
+        dup_case = client.post(
+            "/auth/register",
+            json={
+                "username": "EMAIL_LOGIN_USER",
+                "email": "other@example.com",
+                "password": "strongpassword1",
+            },
+        )
+        assert dup_case.status_code == 400
+
+        # Wrong password still rejected
+        wrong_pw = client.post(
+            "/auth/login",
+            data={"username": "emaillogin@example.com", "password": "wrongpassword"},
+        )
+        assert wrong_pw.status_code == 401

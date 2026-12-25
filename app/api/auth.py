@@ -1,8 +1,10 @@
 import os
+import re
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
 from redis.exceptions import RedisError
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.auth import SESSION_COOKIE_NAME
@@ -23,6 +25,24 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 LOGIN_LIMIT_PER_MIN = 10
 REGISTER_LIMIT_PER_MIN = 5
+
+EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$")
+USERNAME_RE = re.compile(r"^[a-zA-Z0-9_.-]{3,50}$")
+DISPOSABLE_EMAIL_DOMAINS = frozenset({
+    "mailinator.com",
+    "yopmail.com",
+    "tempmail.com",
+    "temp-mail.org",
+    "guerrillamail.com",
+    "10minutemail.com",
+    "sharklasers.com",
+    "throwawaymail.com",
+    "getnada.com",
+    "trashmail.com",
+    "fakeinbox.com",
+    "dispostable.com",
+    "maildrop.cc",
+})
 
 
 def _auth_rate_limit(bucket: str, identifier: str, limit: int) -> None:
@@ -60,14 +80,28 @@ def register(
 
     username = data.username.strip()
     email = data.email.strip().lower()
-    if "@" not in email or "." not in email.split("@")[-1]:
+    if not USERNAME_RE.match(username):
+        raise HTTPException(
+            status_code=400,
+            detail="Username must be 3–50 characters using letters, numbers, underscores, dots, or hyphens",
+        )
+    if not EMAIL_RE.match(email):
         raise HTTPException(status_code=400, detail="Invalid email address")
 
-    existing_user = db.query(User).filter(User.username == username).first()
+    domain = email.rsplit("@", 1)[-1]
+    if domain in DISPOSABLE_EMAIL_DOMAINS or ".." in domain:
+        raise HTTPException(
+            status_code=400,
+            detail="Disposable or invalid email domains are not allowed",
+        )
+
+    existing_user = (
+        db.query(User).filter(func.lower(User.username) == username.lower()).first()
+    )
     if existing_user:
         raise HTTPException(status_code=400, detail="Username already exists")
 
-    existing_email = db.query(User).filter(User.email == email).first()
+    existing_email = db.query(User).filter(func.lower(User.email) == email).first()
     if existing_email:
         raise HTTPException(status_code=400, detail="Email already registered")
 
@@ -92,12 +126,16 @@ def login(
     db: Session = Depends(get_db),
 ):
     client_ip = get_client_ip(request)
-    _auth_rate_limit("login", f"{client_ip}:{form_data.username.strip().lower()}", LOGIN_LIMIT_PER_MIN)
+    identifier = form_data.username.strip()
+    _auth_rate_limit("login", f"{client_ip}:{identifier.lower()}", LOGIN_LIMIT_PER_MIN)
 
-    user = db.query(User).filter(User.username == form_data.username.strip()).first()
+    if "@" in identifier:
+        user = db.query(User).filter(func.lower(User.email) == identifier.lower()).first()
+    else:
+        user = db.query(User).filter(User.username == identifier).first()
 
     if not user or not verify_password(form_data.password, user.hashed_password):
-        raise HTTPException(status_code=401, detail="Invalid username or password")
+        raise HTTPException(status_code=401, detail="Invalid username/email or password")
 
     token = create_access_token({"sub": str(user.id)})
 
