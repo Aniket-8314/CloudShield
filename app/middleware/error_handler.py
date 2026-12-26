@@ -13,10 +13,14 @@ class ErrorHandlerMiddleware(BaseHTTPMiddleware):
         except Exception as exc:
             # Determine appropriate status code
             status_code = getattr(exc, "status_code", 500)
-            # In production we hide traceback; in DEBUG mode we may include it
-            detail = str(exc)
-            if os.getenv("DEBUG", "false").lower() == "true":
-                detail += "\n" + traceback.format_exc()
+            is_debug = os.getenv("DEBUG", "false").lower() == "true"
+            is_prod = os.getenv("ENV", "development").lower() == "production"
+            if status_code >= 500 and is_prod and not is_debug:
+                detail = "Internal server error"
+            else:
+                detail = str(exc)
+                if is_debug:
+                    detail += "\n" + traceback.format_exc()
             error_body = {
                 "error": "internal_server_error" if status_code == 500 else "error",
                 "detail": detail,
