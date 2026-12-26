@@ -66,7 +66,7 @@ def _apply_dns_pin(
     pinned_url = urlunparse(parsed._replace(netloc=netloc))
     out_headers["Host"] = parsed.netloc
     extensions = (
-        {"sni_hostname": host.encode("ascii")} if parsed.scheme == "https" else None
+        {"sni_hostname": host} if parsed.scheme == "https" else None
     )
     return pinned_url, extensions
 

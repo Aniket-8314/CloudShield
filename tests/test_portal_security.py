@@ -282,7 +282,7 @@ def test_dns_pinning_blocks_rebinding_and_preserves_sni():
     )
     assert pinned_url == "https://93.184.216.34:8443/orders?x=1"
     assert headers["Host"] == "api.example.com:8443"
-    assert extensions == {"sni_hostname": b"api.example.com"}
+    assert extensions == {"sni_hostname": "api.example.com"}
 
 
 def test_register_blocks_disposable_email_and_login_accepts_email(client, db_session):
